@@ -9,6 +9,8 @@ from pathlib import Path
 FLASH_SCRIPT = "flash_all.sh"
 IMAGES_FOLDER = "images"
 SKIPPED_FOLDER = "Android"
+DOWNLOAD_FOLDER = "Download"
+IMAGE_EXTENSION = ".img"
 
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL = 0.08
@@ -127,3 +129,33 @@ def run_flash_script(script_path, fastboot_path):
         raise SystemExit(result.returncode)
 
     print("\nFlashing complete\n")
+
+
+def find_images(download_dir):
+    """Names of .img files directly inside download_dir (subfolders are not searched), sorted by name."""
+    try:
+        entries = os.listdir(download_dir)
+    except OSError:
+        return []
+    names = [
+        name
+        for name in entries
+        if name.lower().endswith(IMAGE_EXTENSION) and os.path.isfile(os.path.join(download_dir, name))
+    ]
+    return sorted(names, key=str.lower)
+
+
+def run_fastboot_flash(fastboot_path, partition, image_path):
+    result = subprocess.run([fastboot_path, "flash", partition, str(image_path)])
+
+    if result.returncode != 0:
+        print(f"\n✗ Flashing failed (exit code {result.returncode})\n")
+        raise SystemExit(result.returncode)
+
+    print("\nFlashing complete\n")
+
+
+def run_fastboot_reboot(fastboot_path):
+    """Runs 'fastboot reboot' and shows its real output. Returns True if it succeeded."""
+    result = subprocess.run([fastboot_path, "reboot"])
+    return result.returncode == 0

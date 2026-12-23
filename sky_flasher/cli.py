@@ -1,7 +1,16 @@
 import sys
 
 from sky_flasher.deps import ensure_deps
-from sky_flasher.flash import FLASH_SCRIPT, find_roms, run_flash_script, wait_for_device
+from sky_flasher.flash import (
+    DOWNLOAD_FOLDER,
+    FLASH_SCRIPT,
+    find_images,
+    find_roms,
+    run_fastboot_flash,
+    run_fastboot_reboot,
+    run_flash_script,
+    wait_for_device,
+)
 from sky_flasher.termux import ensure_shared_storage, setup_fastboot
 
 
@@ -68,6 +77,117 @@ def flash_fastboot_rom():
         print(f"\n✗ {e}\n")
 
 
+PARTITIONS = ["boot", "init_boot", "vendor_boot"]
+
+
+def prompt_partition_choice():
+    """Returns a partition name, or None for Back. An empty custom name shows this menu again."""
+    while True:
+        print()
+        for i, name in enumerate(PARTITIONS, start=1):
+            print(f" {i} {name}")
+        print(" 4 Other partition")
+        print(" 0 Back")
+
+        choice = input("\nEnter your choice: ").strip()
+        if choice == "0":
+            return None
+        if choice in ("1", "2", "3"):
+            return PARTITIONS[int(choice) - 1]
+        if choice == "4":
+            name = input("\nPartition name: ").strip()
+            if name:
+                return name
+            continue
+        print("\nInvalid choice!")
+
+
+def prompt_image_choice(names):
+    """Returns an image file name, or None for Back."""
+    print()
+    for i, name in enumerate(names, start=1):
+        print(f" {i} {name}")
+    print(" 0 Back")
+
+    while True:
+        choice = input("\nEnter your choice: ").strip()
+        if choice == "0":
+            return None
+        if choice.isdigit() and 1 <= int(choice) <= len(names):
+            return names[int(choice) - 1]
+        print("\nInvalid choice!")
+
+
+def prompt_after_flash_choice():
+    """Shown after a flash attempt, on success or failure. Returns '1', '2' or '3'."""
+    print()
+    print(" 1 Flash another file")
+    print(" 2 Reboot device")
+    print(" 3 Back")
+
+    while True:
+        choice = input("\nEnter your choice: ").strip()
+        if choice in ("1", "2", "3"):
+            return choice
+        print("\nInvalid choice!")
+
+
+def flash_file_img():
+    """Returns to the main menu after Back, after a successful Reboot device, or after an unexpected error.
+
+    Flash another file returns to the partition menu. A failed flash or a failed reboot shows the post-flash menu again.
+    """
+    fastboot_path = setup_fastboot()
+
+    root = ensure_shared_storage()
+    download = root / DOWNLOAD_FOLDER
+    names = find_images(download)
+    if not names:
+        print(f"\nNo .img files found in '{download}'")
+        print("\n   Please download or transfer an image there.\n")
+        return
+
+    while True:
+        partition = prompt_partition_choice()
+        if partition is None:
+            return
+
+        image = prompt_image_choice(names)
+        if image is None:
+            continue
+
+        print("\nEnsure you're in Fastboot mode\n")
+        try:
+            wait_for_device(fastboot_path)
+        except SystemExit:
+            return
+        except Exception as e:
+            print(f"\n✗ {e}\n")
+            return
+
+        try:
+            run_fastboot_flash(fastboot_path, partition, download / image)
+        except SystemExit:
+            pass  # the failure message is already printed; show the post-flash menu below
+        except Exception as e:
+            print(f"\n✗ {e}\n")
+            return
+
+        while True:
+            choice = prompt_after_flash_choice()
+            if choice == "1":
+                break  # back to the partition menu
+            if choice == "3":
+                return
+            try:
+                rebooted = run_fastboot_reboot(fastboot_path)
+            except Exception as e:
+                print(f"\n✗ {e}\n")
+                return
+            if rebooted:
+                return
+
+
 def get_choice(allow_argv):
     if allow_argv and len(sys.argv) > 1:
         return sys.argv[1].lower()
@@ -84,6 +204,7 @@ def main():
     allow_argv = True
     while True:
         print("\n1 FLASH FASTBOOT ROM")
+        print("2 FLASH FILE IMG")
         print("0 Quit\n")
 
         choice = get_choice(allow_argv)
@@ -92,12 +213,16 @@ def main():
         if choice == "0":
             sys.exit(0)
 
-        if choice != "1":
+        if choice == "1":
+            action = flash_fastboot_rom
+        elif choice == "2":
+            action = flash_file_img
+        else:
             print(f"✗ Invalid choice: {choice}")
             sys.exit(1)
 
         try:
-            flash_fastboot_rom()
+            action()
         except Exception as e:
             print(f"\n✗ {e}\n")
             sys.exit(1)
