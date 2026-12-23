@@ -51,11 +51,11 @@ def main():
     ensure_deps()
 
     print("\n1 FLASH FASTBOOT ROM")
-    print("q Quit\n")
+    print("0 Quit\n")
 
     choice = get_choice()
 
-    if choice in ("q", "quit", "exit"):
+    if choice == "0":
         sys.exit(0)
 
     if choice != "1":

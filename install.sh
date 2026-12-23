@@ -27,6 +27,15 @@ run_step() {
 
 echo
 
+if [ ! -d "$HOME/storage" ]; then
+    echo "Requesting storage permission, tap Allow on the Android prompt..."
+    termux-setup-storage
+    for _ in $(seq 30); do
+        [ -d "$HOME/storage" ] && break
+        sleep 1
+    done
+fi
+
 arch=$(dpkg --print-architecture)
 if [[ "$arch" != "aarch64" && "$arch" != "arm" ]]; then
     echo "Sky Flasher does not support architecture $arch"
