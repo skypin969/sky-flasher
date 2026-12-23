@@ -71,7 +71,7 @@ run_step "Installing termux-adb" \
     "curl -fsS https://raw.githubusercontent.com/nohajc/termux-adb/master/install.sh | bash && ln -sf \$PREFIX/bin/termux-fastboot \$PREFIX/bin/fastboot && ln -sf \$PREFIX/bin/termux-adb \$PREFIX/bin/adb"
 
 run_step "Installing sky-flasher" \
-    "pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip"
+    "pip install -U --force-reinstall https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip"
 
 run_step "Changing Termux font" \
     "mkdir -p ~/.termux && curl -fsSL https://raw.githubusercontent.com/romkatv/powerlevel10k-media/master/MesloLGS%20NF%20Regular.ttf -o ~/.termux/font.ttf && termux-reload-settings"
