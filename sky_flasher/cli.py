@@ -20,8 +20,22 @@ def prompt_rom_choice(candidates):
         print("\nInvalid choice!")
 
 
+def prompt_script_choice():
+    print()
+    print(f" 1 {FLASH_SCRIPT}")
+    print(" 0 Back")
+
+    while True:
+        choice = input("\nEnter your choice: ").strip()
+        if choice == "0":
+            return None
+        if choice == "1":
+            return FLASH_SCRIPT
+        print("\nInvalid choice!")
+
+
 def flash_fastboot_rom():
-    """Returns True when the user chose Back, False after flashing."""
+    """Returns True when the user chose Back to the main menu, False after flashing."""
     fastboot_path = setup_fastboot()
 
     root = ensure_shared_storage()
@@ -35,13 +49,18 @@ def flash_fastboot_rom():
         print("\n   Please download or transfer a ROM there.\n")
         raise SystemExit(1)
 
-    selected = prompt_rom_choice(candidates)
-    if selected is None:
-        return True
+    while True:
+        rom_dir = prompt_rom_choice(candidates)
+        if rom_dir is None:
+            return True
+
+        script = prompt_script_choice()
+        if script is not None:
+            break
 
     print("\nEnsure you're in Fastboot mode\n")
     wait_for_device(fastboot_path)
-    run_flash_script(selected / FLASH_SCRIPT, fastboot_path)
+    run_flash_script(rom_dir / script, fastboot_path)
     return False
 
 
