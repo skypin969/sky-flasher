@@ -6,17 +6,22 @@ from sky_flasher.termux import ensure_shared_storage, setup_fastboot
 
 
 def prompt_rom_choice(candidates):
+    print()
     for i, path in enumerate(candidates, start=1):
-        print(f"\n {i} - {path}")
+        print(f" {i} {path.name}")
+    print(" 0 Back")
 
     while True:
         choice = input("\nEnter your choice: ").strip()
+        if choice == "0":
+            return None
         if choice.isdigit() and 1 <= int(choice) <= len(candidates):
             return candidates[int(choice) - 1]
         print("\nInvalid choice!")
 
 
 def flash_fastboot_rom():
+    """Returns True when the user chose Back, False after flashing."""
     fastboot_path = setup_fastboot()
 
     root = ensure_shared_storage()
@@ -31,14 +36,17 @@ def flash_fastboot_rom():
         raise SystemExit(1)
 
     selected = prompt_rom_choice(candidates)
+    if selected is None:
+        return True
 
     print("\nEnsure you're in Fastboot mode\n")
     wait_for_device(fastboot_path)
     run_flash_script(selected / FLASH_SCRIPT, fastboot_path)
+    return False
 
 
-def get_choice():
-    if len(sys.argv) > 1:
+def get_choice(allow_argv):
+    if allow_argv and len(sys.argv) > 1:
         return sys.argv[1].lower()
     try:
         return input("Choice › ").strip().lower()
@@ -50,23 +58,29 @@ def get_choice():
 def main():
     ensure_deps()
 
-    print("\n1 FLASH FASTBOOT ROM")
-    print("0 Quit\n")
+    allow_argv = True
+    while True:
+        print("\n1 FLASH FASTBOOT ROM")
+        print("0 Quit\n")
 
-    choice = get_choice()
+        choice = get_choice(allow_argv)
+        allow_argv = False
 
-    if choice == "0":
-        sys.exit(0)
+        if choice == "0":
+            sys.exit(0)
 
-    if choice != "1":
-        print(f"✗ Invalid choice: {choice}")
-        sys.exit(1)
+        if choice != "1":
+            print(f"✗ Invalid choice: {choice}")
+            sys.exit(1)
 
-    try:
-        flash_fastboot_rom()
-    except Exception as e:
-        print(f"\n✗ {e}\n")
-        sys.exit(1)
+        try:
+            went_back = flash_fastboot_rom()
+        except Exception as e:
+            print(f"\n✗ {e}\n")
+            sys.exit(1)
+
+        if not went_back:
+            return
 
 
 if __name__ == "__main__":
