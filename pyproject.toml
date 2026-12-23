@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sky-flasher"
+version = "0.1.0"
+description = "Flash Xiaomi fastboot ROMs from Termux"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+sky-flasher = "sky_flasher.cli:main"
+
+[tool.setuptools]
+packages = ["sky_flasher"]
