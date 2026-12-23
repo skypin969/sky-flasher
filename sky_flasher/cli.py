@@ -35,7 +35,7 @@ def prompt_script_choice():
 
 
 def flash_fastboot_rom():
-    """Returns True when the user chose Back to the main menu, False after flashing."""
+    """Returns to the main menu after Back, and also after a flash attempt (success or failure)."""
     fastboot_path = setup_fastboot()
 
     root = ensure_shared_storage()
@@ -52,16 +52,20 @@ def flash_fastboot_rom():
     while True:
         rom_dir = prompt_rom_choice(candidates)
         if rom_dir is None:
-            return True
+            return
 
         script = prompt_script_choice()
         if script is not None:
             break
 
     print("\nEnsure you're in Fastboot mode\n")
-    wait_for_device(fastboot_path)
-    run_flash_script(rom_dir / script, fastboot_path)
-    return False
+    try:
+        wait_for_device(fastboot_path)
+        run_flash_script(rom_dir / script, fastboot_path)
+    except SystemExit:
+        pass  # the failure message is already printed; go back to the main menu
+    except Exception as e:
+        print(f"\n✗ {e}\n")
 
 
 def get_choice(allow_argv):
@@ -93,13 +97,10 @@ def main():
             sys.exit(1)
 
         try:
-            went_back = flash_fastboot_rom()
+            flash_fastboot_rom()
         except Exception as e:
             print(f"\n✗ {e}\n")
             sys.exit(1)
-
-        if not went_back:
-            return
 
 
 if __name__ == "__main__":
