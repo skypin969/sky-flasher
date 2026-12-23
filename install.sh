@@ -6,7 +6,7 @@ R='\033[0;31m'
 G='\033[0;32m'
 N='\033[0m'
 
-TOTAL_STEPS=7
+TOTAL_STEPS=8
 STEP=0
 
 run_step() {
@@ -72,6 +72,9 @@ run_step "Installing termux-adb" \
 
 run_step "Installing sky-flasher" \
     "pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip"
+
+run_step "Changing Termux font" \
+    "mkdir -p ~/.termux && curl -fsSL https://raw.githubusercontent.com/romkatv/powerlevel10k-media/master/MesloLGS%20NF%20Regular.ttf -o ~/.termux/font.ttf && termux-reload-settings"
 
 echo -e "\n${G}✔ Installation completed successfully${N}"
 echo -e "\nRun command: ${G}sky-flasher${N}\n"
