@@ -8,6 +8,8 @@ termux-setup-storage && pkg install -y termux-api && curl -fsSL -o $PREFIX/etc/a
 
 ## Run the menu
 
+The first run downloads the code into ~/sky-flasher:
+
 ```
-cd ~/sky-flasher && bash sky-flasher.sh
+[ -d ~/sky-flasher ] || (pkg install -y git && git clone https://github.com/skypin969/sky-flasher ~/sky-flasher) && cd ~/sky-flasher && bash sky-flasher.sh
 ```
