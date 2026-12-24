@@ -5,6 +5,7 @@ fastboot re-splits an image that is larger than the device's max-download-size
 (libsparse sparse_file_resparse). This module follows the same rules.
 """
 
+import bisect
 import struct
 import zlib
 from pathlib import Path
@@ -257,6 +258,83 @@ def part_crcs(part, f, blk):
             header = struct.pack("<HHII", TYPE_FILL, 0, nblk, CHUNK_HDR + 4)
             wire_crc = zlib.crc32(header + value, wire_crc)
     return data_crc, wire_crc
+
+
+def cumulative_sizes(entries, blk):
+    """cum[i] is the number of bytes the first i entries take in a sparse file, with chunk
+    headers and gap headers counted as plan_parts counts them for a part from the start."""
+    cum = [0]
+    total = 0
+    last_block = 0
+    for entry in entries:
+        if entry.block > last_block:
+            total += CHUNK_HDR
+        last_block = entry.block + _nblocks(entry, blk)
+        total += _chunk_size(entry, blk)
+        cum.append(total)
+    return cum
+
+
+def first_part_cut(cum, entries, blk, max_size):
+    """Where the first part of plan_parts ends, by the same rules. Returns (index of the entry
+    that ends the part, bytes of that entry kept in the part), or (index, None) when the part
+    ends before that entry. Kept bytes equal to the entry's size mean the whole entry is kept."""
+    limit = max_size - PART_OVERHEAD
+    index = bisect.bisect_right(cum, limit) - 1
+    if index >= len(entries):
+        return len(entries), None
+    file_len = cum[index] + CHUNK_HDR
+    if index == 0 or limit - file_len > limit // 8:
+        head, _tail = _split(entries[index], limit - file_len, blk)
+        return index, head.nbytes
+    return index, None
+
+
+def data_states(entries, blk, f, upto):
+    """Reads the first `upto` entries once. Returns (before, blocks): before[i] is the data-only
+    CRC state before entry i (before[upto] is the state after the last one), and blocks[i] lists
+    the state after each block of RAW entry i. A state is a value zlib.crc32 returns."""
+    before = []
+    blocks = {}
+    state = 0
+    for i in range(upto):
+        entry = entries[i]
+        before.append(state)
+        if entry.kind == RAW:
+            marks = []
+            f.seek(entry.src)
+            remaining = entry.nbytes
+            while remaining:
+                data = f.read(min(remaining, RAW_READ))
+                if not data:
+                    raise ValueError("image ends before its data")
+                for start in range(0, len(data), blk):
+                    state = zlib.crc32(data[start:start + blk], state)
+                    marks.append(state)
+                remaining -= len(data)
+            pad = _nblocks(entry, blk) * blk - entry.nbytes
+            if pad:
+                state = zlib.crc32(b"\0" * pad, state)
+            blocks[i] = marks
+        else:
+            state = zlib.crc32(struct.pack("<I", entry.src) * (blk // 4), state)
+    before.append(state)
+    return before, blocks
+
+
+def first_part_crc(cut, entries, before, blocks, blk):
+    """Data-only CRC of the first part whose end is `cut` (from first_part_cut). Gives the same
+    value as part_crc on that part, using the states from data_states."""
+    index, kept = cut
+    if kept is None:
+        return before[index]
+    entry = entries[index]
+    if entry.kind == RAW:
+        if kept == entry.nbytes:
+            return before[index + 1]
+        whole = kept // blk
+        return blocks[index][whole - 1] if whole else before[index]
+    return zlib.crc32(struct.pack("<I", entry.src) * (blk // 4), before[index])
 
 
 class Split:
