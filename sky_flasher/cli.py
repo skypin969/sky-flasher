@@ -66,7 +66,7 @@ def _flash_rom(check_crc):
     candidates = find_roms(root)
     if not candidates:
         print("\n" + red(f"No ROMs found under '{root}'"))
-        print("\n   Please download or transfer a ROM there.\n")
+        print("\n Please download or transfer a ROM there.\n")
         raise SystemExit(1)
 
     while True:
@@ -211,7 +211,7 @@ def adb_sideload():
         names = find_zips(root)
         if not names:
             print("\n" + red(f"No .zip files found under '{root}'"))
-            print("\n   Please download or transfer a zip there.\n")
+            print("\n Please download or transfer a zip there.\n")
             return
 
         name = prompt_file_choice(names)
