@@ -12,7 +12,7 @@ from sky_flasher.flash import (
     wait_for_device,
 )
 from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
-from sky_flasher.style import dim_orange, green, red
+from sky_flasher.style import dim_yellow, green, red
 from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
 
 
@@ -26,7 +26,7 @@ def prompt_rom_choice(candidates, root):
     print()
     for i, path in enumerate(candidates, start=1):
         print(f" {i} {path.name}")
-        print(dim_orange(f"   {folder_text(root, path.relative_to(root).as_posix())}"))
+        print(dim_yellow(f"   {folder_text(root, path.relative_to(root).as_posix())}"))
     print(" 0 Back")
 
     while True:
@@ -121,12 +121,12 @@ def prompt_partition_choice():
 
 
 def prompt_file_choice(entries):
-    """entries are (name, value, folder) triples; the folder is shown in orange under the name.
+    """entries are (name, value, folder) triples; the folder is shown in yellow under the name.
     Returns the chosen value, or None for Back."""
     print()
     for i, (name, _value, folder) in enumerate(entries, start=1):
         print(f" {i} {name}")
-        print(dim_orange(f"   {folder}"))
+        print(dim_yellow(f"   {folder}"))
     print(" 0 Back")
 
     while True:
