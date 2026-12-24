@@ -6,6 +6,7 @@ fastboot re-splits an image that is larger than the device's max-download-size
 """
 
 import struct
+import zlib
 from pathlib import Path
 
 SPARSE_MAGIC = 0xED26FF3A
@@ -21,6 +22,7 @@ RESPARSE_LIMIT = 1 << 30
 # Room kept for the file header, the trailing don't-care chunk and a CRC chunk.
 PART_OVERHEAD = FILE_HDR + 2 * CHUNK_HDR + 4
 RAW_BLOCK = 4096
+RAW_READ = 1 << 20
 LIST_HEADER = "SPARSECRC-LIST"
 
 
@@ -175,6 +177,32 @@ def plan_parts(entries, blk, max_size):
             part.append(entry)
         parts.append(part)
     return parts
+
+
+def part_crc(part, f, blk):
+    """CRC32 of one part the way libsparse computes it when fastboot sends CRC.
+
+    Only data is counted: a RAW chunk counts its bytes and zero padding, and a FILL
+    chunk counts one block of its pattern (libsparse write_sparse_fill_chunk).
+    Chunk headers are not counted.
+    """
+    crc = 0
+    for entry in part:
+        if entry.kind == RAW:
+            f.seek(entry.src)
+            remaining = entry.nbytes
+            while remaining:
+                data = f.read(min(remaining, RAW_READ))
+                if not data:
+                    raise ValueError("image ends before its data")
+                crc = zlib.crc32(data, crc)
+                remaining -= len(data)
+            pad = _nblocks(entry, blk) * blk - entry.nbytes
+            if pad:
+                crc = zlib.crc32(b"\0" * pad, crc)
+        else:
+            crc = zlib.crc32(struct.pack("<I", entry.src) * (blk // 4), crc)
+    return crc
 
 
 class Split:

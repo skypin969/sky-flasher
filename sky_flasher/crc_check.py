@@ -1,0 +1,83 @@
+"""Checks whether this app's CRC rule matches a ROM's CRC list. Writes nothing to the device.
+
+Run from Termux with the ROM folder:  python -m sky_flasher.crc_check <ROM folder>
+
+The ROM's flash script names the CRC list and the image of each partition. The partition
+with the most parts is used. For every split size in whole MiB steps (up to the fastboot
+sparse cap), the image is split the way fastboot does. Sizes that give the list's part
+count are then checked against all of the list's CRC values. A size that matches both
+means the CRC rule is the same as the one that made the list, and it is the split size
+the list was made for.
+"""
+
+import shutil
+import sys
+from pathlib import Path
+
+from sky_flasher.flash import FLASH_SCRIPT, _getvar, _is_sparse_list, _script_flashes
+from sky_flasher.sparse import RESPARSE_LIMIT, part_crc, plan_parts, read_image, read_sparse_list
+
+MIB = 1 << 20
+
+
+def _crcs_match(image, blk, parts, want):
+    """True when every part's CRC equals the list's, in order. Stops at the first difference."""
+    if len(parts) != len(want):
+        return False
+    with open(image, "rb") as f:
+        return all(part_crc(part, f, blk) == crc for part, crc in zip(parts, want))
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: python -m sky_flasher.crc_check <ROM folder>")
+        return 2
+    rom_dir = Path(argv[1]).resolve()
+    flashes = _script_flashes(rom_dir / FLASH_SCRIPT)
+    list_rel = next((rel for _part, rel in flashes if _is_sparse_list(rom_dir / rel)), None)
+    if list_rel is None:
+        print("✗ flash_all.sh names no readable CRC list")
+        return 1
+
+    image_of = {}
+    for part, rel in flashes:
+        image_of.setdefault(part, rel)
+    rows = read_sparse_list((rom_dir / list_rel).read_text())
+    usable = [
+        (count, name, crcs)
+        for name, (count, crcs) in rows.items()
+        if count > 1 and name in image_of and (rom_dir / image_of[name]).is_file()
+    ]
+    if not usable:
+        print("✗ the CRC list has no image with more than one part")
+        return 1
+    count, name, want = max(usable, key=lambda row: row[0])
+    image = rom_dir / image_of[name]
+
+    device_max = _getvar(shutil.which("fastboot") or "fastboot", "max-download-size")
+    print(f"partition: {name}, parts in ROM list: {count}")
+    print(f"device max-download-size: {device_max}")
+
+    blk, _length, entries = read_image(image)
+    same_count = []
+    for size_mib in range(1, RESPARSE_LIMIT // MIB + 1):
+        size = size_mib * MIB
+        parts = plan_parts(entries, blk, size)
+        if len(parts) == count:
+            same_count.append((size_mib, parts))
+
+    print(f"split sizes (whole MiB) giving {count} parts: "
+          f"{', '.join(str(s) for s, _ in same_count) or 'none'}")
+
+    hits = [size_mib for size_mib, parts in same_count if _crcs_match(image, blk, parts, want)]
+    if hits:
+        print(f"split size whose CRCs all match the ROM list: {', '.join(str(h) for h in hits)} MiB")
+        print("✓ the CRC rule matches the ROM list")
+        return 0
+    print("✗ no split size matches the ROM list's CRCs")
+    print("  the CRC rule differs from the one that made this list, or the split is not a whole MiB")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
