@@ -1,16 +1,44 @@
+import contextlib
 import itertools
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
+
+from sky_flasher.sparse import LIST_HEADER, Split, read_sparse_list
 
 FLASH_SCRIPT = "flash_all.sh"
 IMAGES_FOLDER = "images"
 SKIPPED_FOLDER = "Android"
 DOWNLOAD_FOLDER = "Download"
 IMAGE_EXTENSION = ".img"
+# A flash line in a ROM script: fastboot $* flash <partition> `dirname $0`/<file>
+FLASH_LINE = re.compile(r"flash\s+(\S+)\s+(?:`dirname\s+\"?\$0\"?`|\$\(dirname\s+\"?\$0\"?\))/([^\s;&|\"']+)")
+CRC_CHECK_VAR = "crc"  # fastboot variable: "1" means the device checks parts against a CRC list
+CRC_CHECK_ON = "1"
+MIB = 1 << 20
+# Fastboot stand-in for one flash run. It passes every call to the real fastboot, except
+# flashing the partition named in SF_SKIP_PARTITIONS, which it skips with success.
+SKIP_SHIM = """#!/bin/bash
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "flash" ]; then
+    for skip in $SF_SKIP_PARTITIONS; do
+      if [ "$arg" = "$skip" ]; then
+        echo "sky-flasher: $skip skipped, see the message above"
+        exit 0
+      fi
+    done
+  fi
+  prev="$arg"
+done
+exec "$SF_REAL_FASTBOOT" "$@"
+"""
 
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL = 0.08
@@ -116,13 +144,112 @@ def wait_for_device(fastboot_path):
         status.stop()
 
 
+def _getvar(fastboot_path, name):
+    """Value of one fastboot variable, or None when the device does not report it."""
+    result = subprocess.run([fastboot_path, "getvar", name], capture_output=True, text=True)
+    for line in (result.stdout + result.stderr).splitlines():
+        key, sep, value = line.partition(":")
+        if sep and key.strip() == name:
+            return value.strip()
+    return None
+
+
+def _script_flashes(script_path):
+    """(partition, path) for each flash line of the ROM script, in script order."""
+    return FLASH_LINE.findall(Path(script_path).read_text(errors="replace"))
+
+
+def _is_sparse_list(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(len(LIST_HEADER)) == LIST_HEADER.encode()
+    except OSError:
+        return False
+
+
+def _plan_flash(rom_dir, script_path, fastboot_path):
+    """Returns None to run the script unchanged. Otherwise returns (list_part, partition,
+    rom_count, device_count, max_download) for the first partition whose part count differs
+    from the ROM's list: the list is then not sent and the device's own split is used.
+
+    Everything comes from the ROM script (which file is the list, which file goes to which
+    partition), the list itself and the device (max-download-size).
+    Raises ValueError when the list cannot be read or the device does not report what is needed.
+    """
+    if _getvar(fastboot_path, CRC_CHECK_VAR) != CRC_CHECK_ON:
+        return None
+    flashes = _script_flashes(script_path)
+    list_flashes = [(part, rel) for part, rel in flashes if _is_sparse_list(rom_dir / rel)]
+    if not list_flashes:
+        raise ValueError("the device checks the sparse CRC, but flash_all.sh names no CRC list it can read")
+    list_part, list_rel = list_flashes[0]
+    value = _getvar(fastboot_path, "max-download-size")
+    if value is None:
+        raise ValueError("the device does not report max-download-size")
+    max_download = int(value, 0)
+
+    image_of = {}
+    for part, rel in flashes:
+        image_of.setdefault(part, rel)
+    wanted = []
+    for name, (rom_count, _rom_crcs) in read_sparse_list((rom_dir / list_rel).read_text()).items():
+        rel = image_of.get(name)
+        if rel is None or not (rom_dir / rel).is_file():
+            continue
+        wanted.append((name, rom_dir / rel, rom_count))
+    if not wanted:
+        raise ValueError("the script's CRC list names no image it flashes")
+
+    for name, path, rom_count in wanted:
+        device_count = Split(path, max_download).count()
+        if device_count != rom_count:
+            return list_part, name, rom_count, device_count, max_download
+    return None
+
+
+@contextlib.contextmanager
+def _skipping_fastboot(fastboot_path, partition):
+    """Yields (folder, env) for one flash run: the folder holds a fastboot stand-in
+    that skips flashing the given partition. The folder is removed afterwards."""
+    real = shutil.which(fastboot_path) or fastboot_path
+    folder = tempfile.mkdtemp(prefix="sky-flasher-")
+    try:
+        shim = os.path.join(folder, "fastboot")
+        with open(shim, "w") as f:
+            f.write(SKIP_SHIM)
+        os.chmod(shim, 0o755)
+        yield folder, {"SF_REAL_FASTBOOT": real, "SF_SKIP_PARTITIONS": partition}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def run_flash_script(script_path, fastboot_path):
     script_path = Path(script_path).resolve()
     env = {**os.environ, "PATH": os.path.dirname(fastboot_path) + os.pathsep + os.environ.get("PATH", "")}
 
     print("\nFlashing process will start now...\n")
 
-    result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
+    # Checked before anything is written, so a planning error stops the flash safely.
+    try:
+        skipped = _plan_flash(script_path.parent, script_path, fastboot_path)
+    except Exception as e:
+        print(f"✗ Could not match the device split to the ROM's CRC list: {e}\n")
+        raise SystemExit(1)
+
+    if skipped is None:
+        result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
+    else:
+        list_part, partition, rom_count, device_count, max_download = skipped
+        print(
+            "CRC list check skipped for this flash.\n"
+            f"  ROM list:    {rom_count} parts for '{partition}'\n"
+            f"  This device: {device_count} parts (max {max_download / MIB:g} MiB per part)\n"
+            "The ROM's CRC list is not sent, so the parts are not checked against it.\n"
+            "Flashing continues with this device's own split.\n"
+        )
+        with _skipping_fastboot(fastboot_path, list_part) as (folder, shim_env):
+            env = {**env, **shim_env, "PATH": folder + os.pathsep + env["PATH"]}
+            result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
 
     if result.returncode != 0:
         print(f"\n✗ Flashing failed (exit code {result.returncode})\n")
