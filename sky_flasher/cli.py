@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 from sky_flasher.deps import ensure_deps
 from sky_flasher.flash import (
@@ -12,14 +13,15 @@ from sky_flasher.flash import (
     wait_for_device,
 )
 from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
-from sky_flasher.style import green, red
+from sky_flasher.style import gray, green, red
 from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
 
 
-def prompt_rom_choice(candidates):
+def prompt_rom_choice(candidates, root):
     print()
     for i, path in enumerate(candidates, start=1):
         print(f" {i} {path.name}")
+        print(gray(f"   {path.relative_to(root).as_posix()}"))
     print(" 0 Back")
 
     while True:
@@ -70,7 +72,7 @@ def _flash_rom(check_crc):
         raise SystemExit(1)
 
     while True:
-        rom_dir = prompt_rom_choice(candidates)
+        rom_dir = prompt_rom_choice(candidates, root)
         if rom_dir is None:
             return
 
@@ -113,19 +115,21 @@ def prompt_partition_choice():
         print("\n" + red("Invalid choice!"))
 
 
-def prompt_file_choice(names):
-    """Returns a file name from the list, or None for Back."""
+def prompt_file_choice(entries):
+    """entries are (name, path) pairs; the path is shown in gray under the name.
+    Returns the chosen path, or None for Back."""
     print()
-    for i, name in enumerate(names, start=1):
+    for i, (name, path) in enumerate(entries, start=1):
         print(f" {i} {name}")
+        print(gray(f"   {path}"))
     print(" 0 Back")
 
     while True:
         choice = input(f"\n Enter your {green('choice')} › ").strip()
         if choice == "0":
             return None
-        if choice.isdigit() and 1 <= int(choice) <= len(names):
-            return names[int(choice) - 1]
+        if choice.isdigit() and 1 <= int(choice) <= len(entries):
+            return entries[int(choice) - 1][1]
         print("\n" + red("Invalid choice!"))
 
 
@@ -158,12 +162,13 @@ def flash_file_img():
         print("\n Please download or transfer an image there.\n")
         return
 
+    entries = [(name, (download / name).relative_to(root).as_posix()) for name in names]
     while True:
         partition = prompt_partition_choice()
         if partition is None:
             return
 
-        image = prompt_file_choice(names)
+        image = prompt_file_choice(entries)
         if image is None:
             continue
 
@@ -177,7 +182,7 @@ def flash_file_img():
             return
 
         try:
-            run_fastboot_flash(fastboot_path, partition, download / image)
+            run_fastboot_flash(fastboot_path, partition, root / image)
         except SystemExit:
             pass  # the failure message is already printed; show the post-flash menu below
         except Exception as e:
@@ -214,14 +219,14 @@ def adb_sideload():
             print("\n Please download or transfer a zip there.\n")
             return
 
-        name = prompt_file_choice(names)
-        if name is None:
+        path = prompt_file_choice([(Path(rel).name, rel) for rel in names])
+        if path is None:
             return
 
         print("\nPut the device in recovery, choose ADB sideload, then wait...\n")
         try:
             wait_for_sideload(adb_path)
-            run_adb_sideload(adb_path, root / name)
+            run_adb_sideload(adb_path, root / path)
         except Exception as e:
             print("\n" + red(f"✗ {e}") + "\n")
             return

@@ -5,6 +5,7 @@ RESET = "\033[0m"
 BOLD_WHITE = "\033[1;37m"
 BOLD_GREEN = "\033[1;38;2;0;200;83m"
 BOLD_RED = "\033[1;38;2;213;0;0m"
+GRAY = "\033[90m"  # folder paths shown under each choice
 
 
 def _paint(text, style):
@@ -20,3 +21,7 @@ def green(text):
 
 def red(text):
     return _paint(text, BOLD_RED)
+
+
+def gray(text):
+    return _paint(text, GRAY)
