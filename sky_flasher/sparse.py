@@ -180,42 +180,30 @@ def plan_parts(entries, blk, max_size):
     return parts
 
 
-def _part_chunks(part, f, blk, total_blocks):
-    """Yields the bytes of one part as fastboot sends it (sparse format, no CRC chunk)."""
-    nchunks = 0
-    last = 0
-    for entry in part:
-        if entry.block > last:
-            nchunks += 1
-        nchunks += 1
-        last = entry.block + _nblocks(entry, blk)
-    if last < total_blocks:
-        nchunks += 1
+def _part_crc(part, f, blk):
+    """CRC32 of one part the way libsparse computes it when fastboot sends CRC.
 
-    yield struct.pack("<IHHHHIIII", SPARSE_MAGIC, 1, 0, FILE_HDR, CHUNK_HDR, blk, total_blocks, nchunks, 0)
-    last = 0
+    Only data is counted: a RAW chunk counts its bytes and zero padding, and a FILL
+    chunk counts one block of its pattern (libsparse write_sparse_fill_chunk).
+    Chunk headers are not counted.
+    """
+    crc = 0
     for entry in part:
-        if entry.block > last:
-            yield struct.pack("<HHII", TYPE_DONT_CARE, 0, entry.block - last, CHUNK_HDR)
-        nb = _nblocks(entry, blk)
         if entry.kind == RAW:
-            yield struct.pack("<HHII", TYPE_RAW, 0, nb, CHUNK_HDR + nb * blk)
             f.seek(entry.src)
             remaining = entry.nbytes
             while remaining:
                 data = f.read(min(remaining, RAW_READ))
                 if not data:
                     raise ValueError("image ends before its data")
-                yield data
+                crc = zlib.crc32(data, crc)
                 remaining -= len(data)
-            if nb * blk > entry.nbytes:
-                yield b"\0" * (nb * blk - entry.nbytes)
+            pad = _nblocks(entry, blk) * blk - entry.nbytes
+            if pad:
+                crc = zlib.crc32(b"\0" * pad, crc)
         else:
-            yield struct.pack("<HHII", TYPE_FILL, 0, nb, CHUNK_HDR + 4)
-            yield struct.pack("<I", entry.src)
-        last = entry.block + nb
-    if last < total_blocks:
-        yield struct.pack("<HHII", TYPE_DONT_CARE, 0, total_blocks - last, CHUNK_HDR)
+            crc = zlib.crc32(struct.pack("<I", entry.src) * (blk // 4), crc)
+    return crc
 
 
 class Split:
@@ -227,28 +215,20 @@ class Split:
         self.whole = self.path.stat().st_size <= max_download
         self._parts = None
         self.blk = None
-        self.total_blocks = None
         if not self.whole:
-            blk, length, entries = read_image(self.path)
+            blk, _length, entries = read_image(self.path)
             self.blk = blk
-            self.total_blocks = (length + blk - 1) // blk
             self._parts = plan_parts(entries, blk, self.limit)
 
     def count(self):
         return 1 if self.whole else len(self._parts)
 
     def crcs(self):
-        """CRC32 of each part as it is sent."""
+        """CRC32 of each part, as libsparse computes it for fastboot."""
         with open(self.path, "rb") as f:
             if self.whole:
                 return [_crc_of(f)]
-            out = []
-            for part in self._parts:
-                crc = 0
-                for chunk in _part_chunks(part, f, self.blk, self.total_blocks):
-                    crc = zlib.crc32(chunk, crc)
-                out.append(crc)
-            return out
+            return [_part_crc(part, f, self.blk) for part in self._parts]
 
 
 def _crc_of(f):
