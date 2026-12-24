@@ -64,12 +64,13 @@ def install_termux_adb():
     finally:
         os.unlink(tmp_path)
 
-    if not os.path.isfile(f"{PREFIX}/bin/termux-fastboot"):
+    if not (os.path.isfile(f"{PREFIX}/bin/termux-adb") and os.path.isfile(f"{PREFIX}/bin/termux-fastboot")):
         print(f"\n✗ termux-adb installation failed:\n{proc.stderr}\n")
         raise SystemExit(1)
 
 
-def setup_fastboot():
+def ensure_usb_access():
+    """Settings and the Termux:API app that termux-adb and termux-fastboot need to reach USB devices."""
     config_file = Path.home() / ".termux" / "termux.properties"
     config_file.parent.mkdir(parents=True, exist_ok=True)
     existing = config_file.read_text(encoding="utf-8") if config_file.exists() else ""
@@ -84,6 +85,20 @@ def setup_fastboot():
             "Download it from https://github.com/termux/termux-api/releases/latest and rerun sky-flasher.\n"
         )
         raise SystemExit(1)
+
+
+def setup_adb():
+    """Returns the path of termux-adb, installing termux-adb first if it is missing."""
+    ensure_usb_access()
+
+    termux_adb = f"{PREFIX}/bin/termux-adb"
+    if not os.path.isfile(termux_adb):
+        install_termux_adb()
+    return termux_adb
+
+
+def setup_fastboot():
+    ensure_usb_access()
 
     termux_fastboot = f"{PREFIX}/bin/termux-fastboot"
     if not os.path.isfile(termux_fastboot):

@@ -11,7 +11,8 @@ from sky_flasher.flash import (
     run_flash_script,
     wait_for_device,
 )
-from sky_flasher.termux import ensure_shared_storage, setup_fastboot
+from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
+from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
 
 
 def prompt_rom_choice(candidates):
@@ -102,8 +103,8 @@ def prompt_partition_choice():
         print("\nInvalid choice!")
 
 
-def prompt_image_choice(names):
-    """Returns an image file name, or None for Back."""
+def prompt_file_choice(names):
+    """Returns a file name from the list, or None for Back."""
     print()
     for i, name in enumerate(names, start=1):
         print(f" {i} {name}")
@@ -152,7 +153,7 @@ def flash_file_img():
         if partition is None:
             return
 
-        image = prompt_image_choice(names)
+        image = prompt_file_choice(names)
         if image is None:
             continue
 
@@ -188,6 +189,34 @@ def flash_file_img():
                 return
 
 
+def adb_sideload():
+    """Returns to the main menu after Back. After each sideload, the zip list is shown again.
+
+    A failed sideload shows the error and the zip list again.
+    """
+    adb_path = setup_adb()
+
+    root = ensure_shared_storage()
+    while True:
+        names = find_zips(root)
+        if not names:
+            print(f"\nNo .zip files found under '{root}'")
+            print("\n   Please download or transfer a zip there.\n")
+            return
+
+        name = prompt_file_choice(names)
+        if name is None:
+            return
+
+        print("\nPut the device in recovery, choose ADB sideload, then wait...\n")
+        try:
+            wait_for_sideload(adb_path)
+            run_adb_sideload(adb_path, root / name)
+        except Exception as e:
+            print(f"\n✗ {e}\n")
+            return
+
+
 def get_choice(allow_argv):
     if allow_argv and len(sys.argv) > 1:
         return sys.argv[1].lower()
@@ -205,6 +234,7 @@ def main():
     while True:
         print("\n1 FLASH FASTBOOT ROM")
         print("2 FLASH FILE IMG")
+        print("3 ADB SIDELOAD")
         print("0 Quit\n")
 
         choice = get_choice(allow_argv)
@@ -217,6 +247,8 @@ def main():
             action = flash_fastboot_rom
         elif choice == "2":
             action = flash_file_img
+        elif choice == "3":
+            action = adb_sideload
         else:
             print(f"✗ Invalid choice: {choice}")
             sys.exit(1)
