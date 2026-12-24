@@ -12,6 +12,7 @@ made for.
 """
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,6 +27,19 @@ from sky_flasher.sparse import (
 )
 
 MIB = 1 << 20
+# The same wait the app uses when it looks for a device.
+FASTBOOT_DEVICES_TIMEOUT = 5
+
+
+def _fastboot_device_present(fastboot_path):
+    """True when a device in fastboot mode is listed. The check is limited in time, so
+    a phone that is not in fastboot mode cannot hold the test up."""
+    try:
+        result = subprocess.run([fastboot_path, "devices"], capture_output=True, text=True,
+                                timeout=FASTBOOT_DEVICES_TIMEOUT)
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return False
+    return any("fastboot" in line.split() for line in result.stdout.splitlines())
 
 
 def _first_size_mib(data_bytes, count):
@@ -69,9 +83,12 @@ def main(argv):
     count, name, want = max(usable, key=lambda row: row[0])
     image = rom_dir / image_of[name]
 
-    device_max = _getvar(shutil.which("fastboot") or "fastboot", "max-download-size")
-    print(f"partition: {name}, parts in ROM list: {count}")
-    print(f"device max-download-size: {device_max}")
+    fastboot = shutil.which("fastboot") or "fastboot"
+    print(f"partition: {name}, parts in ROM list: {count}", flush=True)
+    if _fastboot_device_present(fastboot):
+        print(f"device max-download-size: {_getvar(fastboot, 'max-download-size')}")
+    else:
+        print("device max-download-size: not in fastboot mode")
 
     blk, _length, entries = read_image(image)
     data_bytes = sparse_size(entries, blk)
