@@ -1,16 +1,14 @@
 import itertools
+import math
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
-from sky_flasher.sparse import LIST_HEADER, Split, format_sparse_list, read_sparse_list
+from sky_flasher.sparse import LIST_HEADER, RAW_BLOCK, Split, read_sparse_list
 
 FLASH_SCRIPT = "flash_all.sh"
 IMAGES_FOLDER = "images"
@@ -150,14 +148,15 @@ def _is_sparse_list(path):
         return False
 
 
-def _plan_crc_list(rom_dir, script_path, fastboot_path):
-    """Checks the ROM's sparse CRC list against how this device splits each image.
+def _plan_split(rom_dir, script_path, fastboot_path):
+    """Chooses the split size at which fastboot sends each listed partition in the same
+    number of parts as the ROM's CRC list.
 
-    Everything comes from the ROM script (which file is the list, which file goes to
-    which partition), the device (max-download-size) and fastboot (the crc variable).
-    Returns None when nothing needs to change. Otherwise returns
-    (max_download, list_path, rows, mismatches): rows is the rebuilt list as
-    (name, [crc, ...]) and mismatches is [(name, device_parts, rom_parts), ...].
+    Returns None when the script can run unchanged: the device does not check the CRC
+    list, or its own split already matches. Otherwise returns the split size in bytes,
+    to be passed to fastboot with -S. Everything comes from the ROM script (which file
+    is the list, which file goes to which partition), the list itself and the device
+    (max-download-size). Raises ValueError when no split size up to the device limit works.
     """
     if _getvar(fastboot_path, CRC_CHECK_VAR) != CRC_CHECK_ON:
         return None
@@ -167,79 +166,41 @@ def _plan_crc_list(rom_dir, script_path, fastboot_path):
         raise ValueError("the device checks the sparse CRC, but flash_all.sh names no CRC list it can read")
     value = _getvar(fastboot_path, "max-download-size")
     if value is None:
-        return None
+        raise ValueError("the device does not report max-download-size")
     max_download = int(value, 0)
 
     image_of = {}
     for part, rel in flashes:
         image_of.setdefault(part, rel)
-
-    entries = []
-    mismatches = []
-    mapped = 0
-    for name, (rom_count, rom_crcs) in read_sparse_list((rom_dir / list_rel).read_text()).items():
+    wanted = []
+    for name, (rom_count, _rom_crcs) in read_sparse_list((rom_dir / list_rel).read_text()).items():
         rel = image_of.get(name)
         if rel is None or not (rom_dir / rel).is_file():
-            entries.append((name, None, rom_crcs))
             continue
-        mapped += 1
-        split = Split(rom_dir / rel, max_download)
-        if split.count() != rom_count:
-            mismatches.append((name, split.count(), rom_count))
-        entries.append((name, split, rom_crcs))
+        wanted.append((name, rom_dir / rel, rom_count))
+    if not wanted:
+        raise ValueError("the script's CRC list names no image it flashes")
 
-    if entries and mapped == 0:
-        raise ValueError("the script's CRC list matches none of its flashed images")
-    if not mismatches:
+    def counts(limit):
+        return {name: Split(path, limit).count() for name, path, _rom in wanted}
+
+    def matches(found):
+        return all(found[name] == rom for name, _path, rom in wanted)
+
+    found = counts(max_download)
+    if matches(found):
         return None
 
-    # A whole image keeps the ROM's CRC, as fastboot sends it unchanged.
-    rows = [
-        (name, rom_crcs if split is None or split.whole else split.crcs())
-        for name, split, rom_crcs in entries
-    ]
-    return max_download, list_rel, rows, mismatches
-
-
-def _mirror_rom(rom_dir, tmp, skip_rel):
-    """Recreates the ROM folder's layout in tmp: folders, and links to every file except
-    the ones named in skip_rel (the CRC list and the script, which are written separately)."""
-    for root, _dirs, files in os.walk(rom_dir):
-        rel_root = Path(root).relative_to(rom_dir)
-        (tmp / rel_root).mkdir(parents=True, exist_ok=True)
-        for name in files:
-            rel = rel_root / name
-            if rel in skip_rel:
-                continue
-            os.symlink(Path(root, name).resolve(), tmp / rel)
-
-
-@contextmanager
-def _script_with_rebuilt_list(rom_dir, script_path, list_rel, rows):
-    """Yields a copy of the flash script that reads the rebuilt CRC list.
-
-    The copy runs in a temporary folder that mirrors the ROM folder: the images link to
-    the ROM's files, and the list at list_rel is the rebuilt one. The script itself is
-    unchanged; its dirname $0 points at the temporary folder.
-    """
-    tmp = Path(tempfile.mkdtemp(prefix="sky-flasher-crc-"))
-    try:
-        script_rel = Path(script_path.relative_to(rom_dir))
-        _mirror_rom(rom_dir, tmp, skip_rel={Path(list_rel), script_rel})
-        (tmp / list_rel).write_text(format_sparse_list(rows))
-
-        script_copy = tmp / script_rel
-        shutil.copyfile(script_path, script_copy)
-        yield script_copy
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def _print_rebuilt_list(max_download, mismatches):
-    print(f"CRC list rebuilt for device limit {max_download / MIB:g} MiB")
-    for name, device_parts, rom_parts in mismatches:
-        print(f"  {name}: {device_parts} parts (ROM list: {rom_parts})")
-    print("Flash continues with the rebuilt CRC list.\n")
+    # Split sizes tried are the device limit divided by 2, 3, ...; the largest ratio of
+    # ROM parts to device parts shows how far to go.
+    ratio = max(rom / max(found[name], 1) for name, _path, rom in wanted)
+    for divisor in range(2, math.ceil(ratio) + 2):
+        limit = max_download // divisor
+        if limit < RAW_BLOCK:
+            break
+        if matches(counts(limit)):
+            return limit
+    raise ValueError("no split size up to the device limit gives the ROM's part counts")
 
 
 def run_flash_script(script_path, fastboot_path):
@@ -248,21 +209,20 @@ def run_flash_script(script_path, fastboot_path):
 
     print("\nFlashing process will start now...\n")
 
-    # Bagian baru: hanya jalan jika device memakai CRC list dan jumlah part tidak cocok.
     # Checked before anything is written, so a planning error stops the flash safely.
     try:
-        plan = _plan_crc_list(script_path.parent, script_path, fastboot_path)
+        limit = _plan_split(script_path.parent, script_path, fastboot_path)
     except Exception as e:
-        print(f"✗ Could not check the sparse CRC list: {e}\n")
+        print(f"✗ Could not match the device split to the ROM's CRC list: {e}\n")
         raise SystemExit(1)
 
-    if plan is None:
+    if limit is None:
         result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
     else:
-        max_download, list_rel, rows, mismatches = plan
-        _print_rebuilt_list(max_download, mismatches)
-        with _script_with_rebuilt_list(script_path.parent, script_path, list_rel, rows) as script_copy:
-            result = subprocess.run(["bash", str(script_copy)], cwd=str(script_path.parent), env=env)
+        print(f"Splitting images at {limit / MIB:g} MiB to match the ROM's CRC list.\n")
+        result = subprocess.run(
+            ["bash", str(script_path), "-S", str(limit)], cwd=str(script_path.parent), env=env
+        )
 
     if result.returncode != 0:
         print(f"\n✗ Flashing failed (exit code {result.returncode})\n")

@@ -1,13 +1,11 @@
-"""Split an image into parts the way fastboot does, and CRC32 each part.
+"""Split an image into parts the way fastboot does, so that the number of parts can be
+compared with the ROM's CRC list.
 
 fastboot re-splits an image that is larger than the device's max-download-size
-(libsparse sparse_file_resparse). Each part is a sparse file, and the bootloader
-checks each part against the CRC list in the ROM. This module follows the same
-rules so that the CRC list can be rebuilt for this device's part sizes.
+(libsparse sparse_file_resparse). This module follows the same rules.
 """
 
 import struct
-import zlib
 from pathlib import Path
 
 SPARSE_MAGIC = 0xED26FF3A
@@ -22,7 +20,6 @@ FILL = "fill"
 RESPARSE_LIMIT = 1 << 30
 # Room kept for the file header, the trailing don't-care chunk and a CRC chunk.
 PART_OVERHEAD = FILE_HDR + 2 * CHUNK_HDR + 4
-RAW_READ = 1 << 20
 RAW_BLOCK = 4096
 LIST_HEADER = "SPARSECRC-LIST"
 
@@ -180,32 +177,6 @@ def plan_parts(entries, blk, max_size):
     return parts
 
 
-def _part_crc(part, f, blk):
-    """CRC32 of one part the way libsparse computes it when fastboot sends CRC.
-
-    Only data is counted: a RAW chunk counts its bytes and zero padding, and a FILL
-    chunk counts one block of its pattern (libsparse write_sparse_fill_chunk).
-    Chunk headers are not counted.
-    """
-    crc = 0
-    for entry in part:
-        if entry.kind == RAW:
-            f.seek(entry.src)
-            remaining = entry.nbytes
-            while remaining:
-                data = f.read(min(remaining, RAW_READ))
-                if not data:
-                    raise ValueError("image ends before its data")
-                crc = zlib.crc32(data, crc)
-                remaining -= len(data)
-            pad = _nblocks(entry, blk) * blk - entry.nbytes
-            if pad:
-                crc = zlib.crc32(b"\0" * pad, crc)
-        else:
-            crc = zlib.crc32(struct.pack("<I", entry.src) * (blk // 4), crc)
-    return crc
-
-
 class Split:
     """How fastboot sends one image to a device with the given max-download-size."""
 
@@ -223,23 +194,6 @@ class Split:
     def count(self):
         return 1 if self.whole else len(self._parts)
 
-    def crcs(self):
-        """CRC32 of each part, as libsparse computes it for fastboot."""
-        with open(self.path, "rb") as f:
-            if self.whole:
-                return [_crc_of(f)]
-            return [_part_crc(part, f, self.blk) for part in self._parts]
-
-
-def _crc_of(f):
-    f.seek(0)
-    crc = 0
-    while True:
-        data = f.read(RAW_READ)
-        if not data:
-            return crc
-        crc = zlib.crc32(data, crc)
-
 
 def read_sparse_list(text):
     """Parses sparsecrclist.txt: returns {name: (count, [crc, ...])}."""
@@ -255,10 +209,3 @@ def read_sparse_list(text):
         rows[tok[0]] = (count, crcs)
     return rows
 
-
-def format_sparse_list(rows):
-    """Writes the same layout as sparsecrclist.txt. rows: [(name, [crc, ...]), ...]."""
-    lines = [LIST_HEADER]
-    for name, crcs in rows:
-        lines.append(" ".join([name, str(len(crcs))] + ["0x%x" % c for c in crcs]))
-    return "\n".join(lines) + "\n"
