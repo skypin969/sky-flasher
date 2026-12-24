@@ -23,7 +23,7 @@ def prompt_rom_choice(candidates):
     print(" 0 Back")
 
     while True:
-        choice = input(f"\nEnter your {green('choice')}: ").strip()
+        choice = input(f"\n Enter your {green('choice')} › ").strip()
         if choice == "0":
             return None
         if choice.isdigit() and 1 <= int(choice) <= len(candidates):
@@ -37,7 +37,7 @@ def prompt_script_choice():
     print(" 0 Back")
 
     while True:
-        choice = input(f"\nEnter your {green('choice')}: ").strip()
+        choice = input(f"\n Enter your {green('choice')} › ").strip()
         if choice == "0":
             return None
         if choice == "1":
@@ -100,7 +100,7 @@ def prompt_partition_choice():
         print(" 4 Other partition")
         print(" 0 Back")
 
-        choice = input(f"\nEnter your {green('choice')}: ").strip()
+        choice = input(f"\n Enter your {green('choice')} › ").strip()
         if choice == "0":
             return None
         if choice in ("1", "2", "3"):
@@ -121,7 +121,7 @@ def prompt_file_choice(names):
     print(" 0 Back")
 
     while True:
-        choice = input(f"\nEnter your {green('choice')}: ").strip()
+        choice = input(f"\n Enter your {green('choice')} › ").strip()
         if choice == "0":
             return None
         if choice.isdigit() and 1 <= int(choice) <= len(names):
@@ -137,7 +137,7 @@ def prompt_after_flash_choice():
     print(" 3 Back")
 
     while True:
-        choice = input(f"\nEnter your {green('choice')}: ").strip()
+        choice = input(f"\n Enter your {green('choice')} › ").strip()
         if choice in ("1", "2", "3"):
             return choice
         print("\n" + red("Invalid choice!"))
@@ -155,7 +155,7 @@ def flash_file_img():
     names = find_images(download)
     if not names:
         print("\n" + red(f"No .img files found in '{download}'"))
-        print("\n   Please download or transfer an image there.\n")
+        print("\n Please download or transfer an image there.\n")
         return
 
     while True:
@@ -231,7 +231,7 @@ def get_choice(allow_argv):
     if allow_argv and len(sys.argv) > 1:
         return sys.argv[1].lower()
     try:
-        return input(f"{green('Choice')} › ").strip().lower()
+        return input(f" {green('Choice')} › ").strip().lower()
     except (KeyboardInterrupt, EOFError):
         print("\nCancelled")
         sys.exit(0)
@@ -242,11 +242,11 @@ def main():
 
     allow_argv = True
     while True:
-        print("\n1 FLASH FASTBOOT ROM")
-        print("2 FLASH FILE IMG")
-        print("3 ADB SIDELOAD")
-        print("4 FLASH ROM PORTS")
-        print("0 Quit\n")
+        print("\n 1 FLASH FASTBOOT ROM")
+        print(" 2 FLASH FILE IMG")
+        print(" 3 ADB SIDELOAD")
+        print(" 4 FLASH ROM PORTS")
+        print(" 0 Quit\n")
 
         choice = get_choice(allow_argv)
         allow_argv = False
