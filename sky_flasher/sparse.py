@@ -219,6 +219,46 @@ def part_crc(part, f, blk):
     return crc
 
 
+def part_crcs(part, f, blk):
+    """(data-only CRC, CRC with chunk headers) of one part, from one read of its data.
+
+    The first is the same value part_crc gives. The second also counts each chunk's
+    12-byte header, a don't-care header for each gap before a chunk, and a fill chunk's
+    4-byte value (not one block of it). Chunk headers are written as fastboot sends them.
+    """
+    data_crc = 0
+    wire_crc = 0
+    last_block = 0
+    for entry in part:
+        if entry.block > last_block:
+            gap = struct.pack("<HHII", TYPE_DONT_CARE, 0, entry.block - last_block, CHUNK_HDR)
+            wire_crc = zlib.crc32(gap, wire_crc)
+        nblk = _nblocks(entry, blk)
+        last_block = entry.block + nblk
+        if entry.kind == RAW:
+            wire_crc = zlib.crc32(struct.pack("<HHII", TYPE_RAW, 0, nblk, CHUNK_HDR + nblk * blk), wire_crc)
+            f.seek(entry.src)
+            remaining = entry.nbytes
+            while remaining:
+                data = f.read(min(remaining, RAW_READ))
+                if not data:
+                    raise ValueError("image ends before its data")
+                data_crc = zlib.crc32(data, data_crc)
+                wire_crc = zlib.crc32(data, wire_crc)
+                remaining -= len(data)
+            pad = nblk * blk - entry.nbytes
+            if pad:
+                zeros = b"\0" * pad
+                data_crc = zlib.crc32(zeros, data_crc)
+                wire_crc = zlib.crc32(zeros, wire_crc)
+        else:
+            value = struct.pack("<I", entry.src)
+            data_crc = zlib.crc32(value * (blk // 4), data_crc)
+            header = struct.pack("<HHII", TYPE_FILL, 0, nblk, CHUNK_HDR + 4)
+            wire_crc = zlib.crc32(header + value, wire_crc)
+    return data_crc, wire_crc
+
+
 class Split:
     """How fastboot sends one image to a device with the given max-download-size."""
 

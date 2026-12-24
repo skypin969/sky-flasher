@@ -19,7 +19,7 @@ from pathlib import Path
 from sky_flasher.flash import FLASH_SCRIPT, _getvar, _is_sparse_list, _script_flashes
 from sky_flasher.sparse import (
     RESPARSE_LIMIT,
-    part_crc,
+    part_crcs,
     plan_parts,
     read_image,
     read_sparse_list,
@@ -49,12 +49,28 @@ def _first_size_mib(data_bytes, count):
     return max(1, data_bytes // count // MIB)
 
 
-def _crcs_match(image, blk, parts, want):
-    """True when every part's CRC equals the list's, in order. Stops at the first difference."""
+RULE_NAMES = ("data only", "with chunk headers")
+
+
+def _first_mismatch(image, blk, parts, want):
+    """For each CRC rule, the index of the first part whose CRC differs from the list's,
+    or None when every part matches under that rule. Each part is read once for both rules,
+    and reading stops once both rules have a difference."""
     if len(parts) != len(want):
-        return False
+        return 0, 0
+    bad = [None, None]
     with open(image, "rb") as f:
-        return all(part_crc(part, f, blk) == crc for part, crc in zip(parts, want))
+        for i, (part, crc) in enumerate(zip(parts, want)):
+            for rule, value in enumerate(part_crcs(part, f, blk)):
+                if bad[rule] is None and value != crc:
+                    bad[rule] = i
+            if bad[0] is not None and bad[1] is not None:
+                break
+    return tuple(bad)
+
+
+def _verdict(bad):
+    return "matches" if bad is None else f"differs at part {bad + 1}"
 
 
 def main(argv):
@@ -109,9 +125,17 @@ def main(argv):
     print(f"split sizes (whole MiB) giving {count} parts: "
           f"{', '.join(str(s) for s, _ in same_count) or 'none'}")
 
-    hit = next((s for s, parts in same_count if _crcs_match(image, blk, parts, want)), None)
-    if hit is not None:
-        print(f"split size whose CRCs all match the ROM list: {hit} MiB")
+    found = None
+    for size_mib, parts in same_count:
+        bad = _first_mismatch(image, blk, parts, want)
+        verdicts = [f"{label}: {_verdict(b)}" for label, b in zip(RULE_NAMES, bad)]
+        print(f"  {size_mib} MiB: " + "; ".join(verdicts), flush=True)
+        matched = [label for label, b in zip(RULE_NAMES, bad) if b is None]
+        if matched:
+            found = (size_mib, matched[0])
+            break
+    if found is not None:
+        print(f"split size whose CRCs all match the ROM list: {found[0]} MiB, rule: {found[1]}")
         print("✓ the CRC rule matches the ROM list")
         return 0
     print("✗ no split size matches the ROM list's CRCs")
