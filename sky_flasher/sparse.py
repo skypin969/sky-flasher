@@ -355,6 +355,45 @@ class Split:
         return 1 if self.whole else len(self._parts)
 
 
+class ImageParts:
+    """Part counts of one image for any split size. The image's headers are read once."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.size = self.path.stat().st_size
+        self._blk = None
+        self._entries = None
+
+    def _load(self):
+        if self._entries is None:
+            self._blk, _length, self._entries = read_image(self.path)
+
+    def parts(self, max_download):
+        self._load()
+        return plan_parts(self._entries, self._blk, min(max_download, RESPARSE_LIMIT))
+
+    def count(self, max_download):
+        if self.size <= max_download:
+            return 1
+        return len(self.parts(max_download))
+
+    def crcs_match(self, max_download, want, first_only=False):
+        """True when the parts at this split size have the CRCs in want, in order (data-only
+        CRC, see part_crc). first_only checks just the first part, which is quick to try
+        at many split sizes."""
+        parts = self.parts(max_download)
+        if len(parts) != len(want):
+            return False
+        checked = parts[:1] if first_only else parts
+        with open(self.path, "rb") as f:
+            return all(part_crc(part, f, self._blk) == crc for part, crc in zip(checked, want))
+
+    def sparse_bytes(self):
+        """Bytes the image's chunks take as a sparse file, without the file header."""
+        self._load()
+        return sparse_size(self._entries, self._blk)
+
+
 def read_sparse_list(text):
     """Parses sparsecrclist.txt: returns {name: (count, [crc, ...])}."""
     rows = {}
