@@ -205,25 +205,25 @@ def _print_rebuilt_list(max_download, mismatches):
 
 def run_flash_script(script_path, fastboot_path):
     script_path = Path(script_path).resolve()
-    rom_dir = script_path.parent
     env = {**os.environ, "PATH": os.path.dirname(fastboot_path) + os.pathsep + os.environ.get("PATH", "")}
 
     print("\nFlashing process will start now...\n")
 
+    # Bagian baru: hanya jalan jika device memakai CRC list dan jumlah part tidak cocok.
     # Checked before anything is written, so a planning error stops the flash safely.
     try:
-        plan = _plan_crc_list(rom_dir, fastboot_path)
+        plan = _plan_crc_list(script_path.parent, fastboot_path)
     except Exception as e:
         print(f"✗ Could not check the sparse CRC list: {e}\n")
         raise SystemExit(1)
 
     if plan is None:
-        result = subprocess.run(["bash", str(script_path)], cwd=str(rom_dir), env=env)
+        result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
     else:
         max_download, rows, mismatches = plan
         _print_rebuilt_list(max_download, mismatches)
-        with _script_with_rebuilt_list(rom_dir, script_path, rows) as script_copy:
-            result = subprocess.run(["bash", str(script_copy)], cwd=str(rom_dir), env=env)
+        with _script_with_rebuilt_list(script_path.parent, script_path, rows) as script_copy:
+            result = subprocess.run(["bash", str(script_copy)], cwd=str(script_path.parent), env=env)
 
     if result.returncode != 0:
         print(f"\n✗ Flashing failed (exit code {result.returncode})\n")
