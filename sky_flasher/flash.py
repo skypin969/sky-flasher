@@ -21,7 +21,6 @@ IMAGE_EXTENSION = ".img"
 FLASH_LINE = re.compile(r"flash\s+(\S+)\s+(?:`dirname\s+\"?\$0\"?`|\$\(dirname\s+\"?\$0\"?\))/([^\s;&|\"']+)")
 CRC_CHECK_VAR = "crc"  # fastboot variable: "1" means the device checks parts against a CRC list
 CRC_CHECK_ON = "1"
-MIB = 1 << 20
 # Fastboot stand-in for one flash run. It passes every call to the real fastboot, except
 # flashing the partition named in SF_SKIP_PARTITIONS, which it skips with success.
 SKIP_SHIM = """#!/bin/bash
@@ -30,7 +29,7 @@ for arg in "$@"; do
   if [ "$prev" = "flash" ]; then
     for skip in $SF_SKIP_PARTITIONS; do
       if [ "$arg" = "$skip" ]; then
-        echo "sky-flasher: $skip skipped, see the message above"
+        echo "sky-flasher: $skip skipped"
         exit 0
       fi
     done
@@ -168,9 +167,9 @@ def _is_sparse_list(path):
 
 
 def _plan_flash(rom_dir, script_path, fastboot_path):
-    """Returns None to run the script unchanged. Otherwise returns (list_part, partition,
-    rom_count, device_count, max_download) for the first partition whose part count differs
-    from the ROM's list: the list is then not sent and the device's own split is used.
+    """Returns None to run the script unchanged. Otherwise returns (list_part, mismatches), where
+    mismatches lists (partition, rom_count, device_count) for each partition whose part count
+    differs from the ROM's list: the list is then not sent and the device's own split is used.
 
     Everything comes from the ROM script (which file is the list, which file goes to which
     partition), the list itself and the device (max-download-size).
@@ -200,11 +199,14 @@ def _plan_flash(rom_dir, script_path, fastboot_path):
     if not wanted:
         raise ValueError("the script's CRC list names no image it flashes")
 
+    mismatches = []
     for name, path, rom_count in wanted:
         device_count = Split(path, max_download).count()
         if device_count != rom_count:
-            return list_part, name, rom_count, device_count, max_download
-    return None
+            mismatches.append((name, rom_count, device_count))
+    if not mismatches:
+        return None
+    return list_part, mismatches
 
 
 @contextlib.contextmanager
@@ -239,14 +241,12 @@ def run_flash_script(script_path, fastboot_path):
     if skipped is None:
         result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
     else:
-        list_part, partition, rom_count, device_count, max_download = skipped
-        print(
-            "CRC list check skipped for this flash.\n"
-            f"  ROM list:    {rom_count} parts for '{partition}'\n"
-            f"  This device: {device_count} parts (max {max_download / MIB:g} MiB per part)\n"
-            "The ROM's CRC list is not sent, so the parts are not checked against it.\n"
-            "Flashing continues with this device's own split.\n"
-        )
+        list_part, mismatches = skipped
+        width = max(len(name) for name, _rom_count, _device_count in mismatches)
+        print("CRC check skipped: part count differs")
+        for name, rom_count, device_count in mismatches:
+            print(f"  {name:<{width}}  ROM {rom_count}, device {device_count}")
+        print("Flashing uses this device's own split.\n")
         with _skipping_fastboot(fastboot_path, list_part) as (folder, shim_env):
             env = {**env, **shim_env, "PATH": folder + os.pathsep + env["PATH"]}
             result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
