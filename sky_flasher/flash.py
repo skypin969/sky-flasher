@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from sky_flasher.sparse import LIST_HEADER, Split, read_sparse_list
+from sky_flasher.style import BOLD_RED, BOLD_WHITE, RESET, green, red
 
 FLASH_SCRIPT = "flash_all.sh"
 IMAGES_FOLDER = "images"
@@ -41,9 +42,6 @@ exec "$SF_REAL_FASTBOOT" "$@"
 
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL = 0.08
-WHITE = "\033[37m"
-RED = "\033[31m"
-RESET = "\033[0m"
 CLEAR_LINE = "\r\033[K"
 
 
@@ -82,7 +80,7 @@ class _WaitStatus:
 
     def __init__(self):
         self.text = "device not connected..."
-        self.color = WHITE
+        self.color = BOLD_WHITE
         self._animate = sys.stdout.isatty()
         self._stop = threading.Event()
         self._thread = None
@@ -121,7 +119,7 @@ def wait_for_device(fastboot_path):
                 result = subprocess.run([fastboot_path, "devices"], capture_output=True, text=True, timeout=5)
             except FileNotFoundError:
                 status.stop()
-                print(f"\n✗ fastboot not found at '{fastboot_path}'\n")
+                print("\n" + red(f"✗ fastboot not found at '{fastboot_path}'") + "\n")
                 raise SystemExit(1)
             except subprocess.TimeoutExpired:
                 time.sleep(0.4)
@@ -130,13 +128,13 @@ def wait_for_device(fastboot_path):
             output = (result.stdout + result.stderr).lower()
 
             if "no permissions" in output:
-                status.set("no permission — check udev rules / device authorization", RED)
+                status.set("no permission — check udev rules / device authorization", BOLD_RED)
             elif result.stdout.strip():
                 status.stop()
-                print("\ndevice connected\n")
+                print("\n" + green("device connected") + "\n")
                 return
             else:
-                status.set("device not connected...", WHITE)
+                status.set("device not connected...", BOLD_WHITE)
 
             time.sleep(0.5)
     finally:
@@ -235,7 +233,7 @@ def run_flash_script(script_path, fastboot_path):
     try:
         skipped = _plan_flash(script_path.parent, script_path, fastboot_path)
     except Exception as e:
-        print(f"✗ Could not match the device split to the ROM's CRC list: {e}\n")
+        print(red(f"✗ Could not match the device split to the ROM's CRC list: {e}") + "\n")
         raise SystemExit(1)
 
     if skipped is None:
@@ -252,10 +250,10 @@ def run_flash_script(script_path, fastboot_path):
             result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
 
     if result.returncode != 0:
-        print(f"\n✗ Flashing failed (exit code {result.returncode})\n")
+        print("\n" + red(f"✗ Flashing failed (exit code {result.returncode})") + "\n")
         raise SystemExit(result.returncode)
 
-    print("\nFlashing complete\n")
+    print("\n" + green("Flashing complete") + "\n")
 
 
 def find_images(download_dir):
@@ -276,10 +274,10 @@ def run_fastboot_flash(fastboot_path, partition, image_path):
     result = subprocess.run([fastboot_path, "flash", partition, str(image_path)])
 
     if result.returncode != 0:
-        print(f"\n✗ Flashing failed (exit code {result.returncode})\n")
+        print("\n" + red(f"✗ Flashing failed (exit code {result.returncode})") + "\n")
         raise SystemExit(result.returncode)
 
-    print("\nFlashing complete\n")
+    print("\n" + green("Flashing complete") + "\n")
 
 
 def run_fastboot_reboot(fastboot_path):

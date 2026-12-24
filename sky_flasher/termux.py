@@ -5,6 +5,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from sky_flasher.style import red
+
 PREFIX = os.environ.get("PREFIX", "/data/data/com.termux/files/usr")
 
 TERMUX_API_PACKAGE = "com.termux.api"
@@ -35,7 +37,7 @@ def ensure_shared_storage():
         time.sleep(1)
 
     print(
-        "\n✗ Storage permission was not granted.\n"
+        "\n" + red("✗ Storage permission was not granted.") + "\n"
         "Run 'termux-setup-storage', tap Allow, then run sky-flasher again.\n"
     )
     raise SystemExit(1)
@@ -65,7 +67,7 @@ def install_termux_adb():
         os.unlink(tmp_path)
 
     if not (os.path.isfile(f"{PREFIX}/bin/termux-adb") and os.path.isfile(f"{PREFIX}/bin/termux-fastboot")):
-        print(f"\n✗ termux-adb installation failed:\n{proc.stderr}\n")
+        print("\n" + red("✗ termux-adb installation failed:") + f"\n{proc.stderr}\n")
         raise SystemExit(1)
 
 
@@ -81,7 +83,7 @@ def ensure_usb_access():
 
     if not termux_api_installed():
         print(
-            "\n✗ com.termux.api is not installed!\n"
+            "\n" + red("✗ com.termux.api is not installed!") + "\n"
             "Download it from https://github.com/termux/termux-api/releases/latest and rerun sky-flasher.\n"
         )
         raise SystemExit(1)

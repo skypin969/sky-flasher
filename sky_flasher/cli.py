@@ -12,6 +12,7 @@ from sky_flasher.flash import (
     wait_for_device,
 )
 from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
+from sky_flasher.style import green, red
 from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
 
 
@@ -22,12 +23,12 @@ def prompt_rom_choice(candidates):
     print(" 0 Back")
 
     while True:
-        choice = input("\nEnter your choice: ").strip()
+        choice = input(f"\nEnter your {green('choice')}: ").strip()
         if choice == "0":
             return None
         if choice.isdigit() and 1 <= int(choice) <= len(candidates):
             return candidates[int(choice) - 1]
-        print("\nInvalid choice!")
+        print("\n" + red("Invalid choice!"))
 
 
 def prompt_script_choice():
@@ -36,12 +37,12 @@ def prompt_script_choice():
     print(" 0 Back")
 
     while True:
-        choice = input("\nEnter your choice: ").strip()
+        choice = input(f"\nEnter your {green('choice')}: ").strip()
         if choice == "0":
             return None
         if choice == "1":
             return FLASH_SCRIPT
-        print("\nInvalid choice!")
+        print("\n" + red("Invalid choice!"))
 
 
 def flash_fastboot_rom():
@@ -50,12 +51,12 @@ def flash_fastboot_rom():
 
     root = ensure_shared_storage()
     if not root.exists():
-        print(f"\n✗ '{root}' does not exist\n")
+        print("\n" + red(f"✗ '{root}' does not exist") + "\n")
         raise SystemExit(1)
 
     candidates = find_roms(root)
     if not candidates:
-        print(f"\nNo ROMs found under '{root}'")
+        print("\n" + red(f"No ROMs found under '{root}'"))
         print("\n   Please download or transfer a ROM there.\n")
         raise SystemExit(1)
 
@@ -75,7 +76,7 @@ def flash_fastboot_rom():
     except SystemExit:
         pass  # the failure message is already printed; go back to the main menu
     except Exception as e:
-        print(f"\n✗ {e}\n")
+        print("\n" + red(f"✗ {e}") + "\n")
 
 
 PARTITIONS = ["boot", "init_boot", "vendor_boot"]
@@ -90,7 +91,7 @@ def prompt_partition_choice():
         print(" 4 Other partition")
         print(" 0 Back")
 
-        choice = input("\nEnter your choice: ").strip()
+        choice = input(f"\nEnter your {green('choice')}: ").strip()
         if choice == "0":
             return None
         if choice in ("1", "2", "3"):
@@ -100,7 +101,7 @@ def prompt_partition_choice():
             if name:
                 return name
             continue
-        print("\nInvalid choice!")
+        print("\n" + red("Invalid choice!"))
 
 
 def prompt_file_choice(names):
@@ -111,12 +112,12 @@ def prompt_file_choice(names):
     print(" 0 Back")
 
     while True:
-        choice = input("\nEnter your choice: ").strip()
+        choice = input(f"\nEnter your {green('choice')}: ").strip()
         if choice == "0":
             return None
         if choice.isdigit() and 1 <= int(choice) <= len(names):
             return names[int(choice) - 1]
-        print("\nInvalid choice!")
+        print("\n" + red("Invalid choice!"))
 
 
 def prompt_after_flash_choice():
@@ -127,10 +128,10 @@ def prompt_after_flash_choice():
     print(" 3 Back")
 
     while True:
-        choice = input("\nEnter your choice: ").strip()
+        choice = input(f"\nEnter your {green('choice')}: ").strip()
         if choice in ("1", "2", "3"):
             return choice
-        print("\nInvalid choice!")
+        print("\n" + red("Invalid choice!"))
 
 
 def flash_file_img():
@@ -144,7 +145,7 @@ def flash_file_img():
     download = root / DOWNLOAD_FOLDER
     names = find_images(download)
     if not names:
-        print(f"\nNo .img files found in '{download}'")
+        print("\n" + red(f"No .img files found in '{download}'"))
         print("\n   Please download or transfer an image there.\n")
         return
 
@@ -163,7 +164,7 @@ def flash_file_img():
         except SystemExit:
             return
         except Exception as e:
-            print(f"\n✗ {e}\n")
+            print("\n" + red(f"✗ {e}") + "\n")
             return
 
         try:
@@ -171,7 +172,7 @@ def flash_file_img():
         except SystemExit:
             pass  # the failure message is already printed; show the post-flash menu below
         except Exception as e:
-            print(f"\n✗ {e}\n")
+            print("\n" + red(f"✗ {e}") + "\n")
             return
 
         while True:
@@ -183,7 +184,7 @@ def flash_file_img():
             try:
                 rebooted = run_fastboot_reboot(fastboot_path)
             except Exception as e:
-                print(f"\n✗ {e}\n")
+                print("\n" + red(f"✗ {e}") + "\n")
                 return
             if rebooted:
                 return
@@ -200,7 +201,7 @@ def adb_sideload():
     while True:
         names = find_zips(root)
         if not names:
-            print(f"\nNo .zip files found under '{root}'")
+            print("\n" + red(f"No .zip files found under '{root}'"))
             print("\n   Please download or transfer a zip there.\n")
             return
 
@@ -213,7 +214,7 @@ def adb_sideload():
             wait_for_sideload(adb_path)
             run_adb_sideload(adb_path, root / name)
         except Exception as e:
-            print(f"\n✗ {e}\n")
+            print("\n" + red(f"✗ {e}") + "\n")
             return
 
 
@@ -221,7 +222,7 @@ def get_choice(allow_argv):
     if allow_argv and len(sys.argv) > 1:
         return sys.argv[1].lower()
     try:
-        return input("Choice › ").strip().lower()
+        return input(f"{green('Choice')} › ").strip().lower()
     except (KeyboardInterrupt, EOFError):
         print("\nCancelled")
         sys.exit(0)
@@ -250,13 +251,13 @@ def main():
         elif choice == "3":
             action = adb_sideload
         else:
-            print(f"✗ Invalid choice: {choice}")
+            print(red(f"✗ Invalid choice: {choice}"))
             sys.exit(1)
 
         try:
             action()
         except Exception as e:
-            print(f"\n✗ {e}\n")
+            print("\n" + red(f"✗ {e}") + "\n")
             sys.exit(1)
 
 
