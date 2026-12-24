@@ -47,6 +47,15 @@ def prompt_script_choice():
 
 def flash_fastboot_rom():
     """Returns to the main menu after Back, and also after a flash attempt (success or failure)."""
+    _flash_rom(check_crc=True)
+
+
+def flash_rom_ports():
+    """Same as flash_fastboot_rom, but the ROM script runs without the CRC check."""
+    _flash_rom(check_crc=False)
+
+
+def _flash_rom(check_crc):
     fastboot_path = setup_fastboot()
 
     root = ensure_shared_storage()
@@ -72,7 +81,7 @@ def flash_fastboot_rom():
     print("\nEnsure you're in Fastboot mode\n")
     try:
         wait_for_device(fastboot_path)
-        run_flash_script(rom_dir / script, fastboot_path)
+        run_flash_script(rom_dir / script, fastboot_path, check_crc=check_crc)
     except SystemExit:
         pass  # the failure message is already printed; go back to the main menu
     except Exception as e:
@@ -236,6 +245,7 @@ def main():
         print("\n1 FLASH FASTBOOT ROM")
         print("2 FLASH FILE IMG")
         print("3 ADB SIDELOAD")
+        print("4 FLASH ROM PORTS")
         print("0 Quit\n")
 
         choice = get_choice(allow_argv)
@@ -250,6 +260,8 @@ def main():
             action = flash_file_img
         elif choice == "3":
             action = adb_sideload
+        elif choice == "4":
+            action = flash_rom_ports
         else:
             print(red(f"✗ Invalid choice: {choice}"))
             sys.exit(1)

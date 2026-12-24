@@ -223,18 +223,22 @@ def _skipping_fastboot(fastboot_path, partition):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def run_flash_script(script_path, fastboot_path):
+def run_flash_script(script_path, fastboot_path, check_crc=True):
+    """Runs the ROM's flash_all.sh with bash, in the ROM folder. With check_crc, the CRC list is
+    checked first and the device's own split is used when part counts differ. Without it, the script runs unchanged."""
     script_path = Path(script_path).resolve()
     env = {**os.environ, "PATH": os.path.dirname(fastboot_path) + os.pathsep + os.environ.get("PATH", "")}
 
     print("\nFlashing process will start now...\n")
 
-    # Checked before anything is written, so a planning error stops the flash safely.
-    try:
-        skipped = _plan_flash(script_path.parent, script_path, fastboot_path)
-    except Exception as e:
-        print(red(f"✗ Could not match the device split to the ROM's CRC list: {e}") + "\n")
-        raise SystemExit(1)
+    skipped = None
+    if check_crc:
+        # Checked before anything is written, so a planning error stops the flash safely.
+        try:
+            skipped = _plan_flash(script_path.parent, script_path, fastboot_path)
+        except Exception as e:
+            print(red(f"✗ Could not match the device split to the ROM's CRC list: {e}") + "\n")
+            raise SystemExit(1)
 
     if skipped is None:
         result = subprocess.run(["bash", str(script_path)], cwd=str(script_path.parent), env=env)
