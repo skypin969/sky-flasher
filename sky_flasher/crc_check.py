@@ -3,11 +3,12 @@
 Run from Termux with the ROM folder:  python -m sky_flasher.crc_check <ROM folder>
 
 The ROM's flash script names the CRC list and the image of each partition. The partition
-with the most parts is used. For every split size in whole MiB steps (up to the fastboot
-sparse cap), the image is split the way fastboot does. Sizes that give the list's part
-count are then checked against all of the list's CRC values. A size that matches both
-means the CRC rule is the same as the one that made the list, and it is the split size
-the list was made for.
+with the most parts is used. The image is split the way fastboot does, for whole MiB split
+sizes. The search starts at the smallest size the list's part count allows and goes up
+while the part count is still at least the list's. Sizes that give exactly the list's part
+count are checked against all of the list's CRC values. A size that matches both means the
+CRC rule is the same as the one that made the list, and it is the split size the list was
+made for.
 """
 
 import shutil
@@ -15,9 +16,23 @@ import sys
 from pathlib import Path
 
 from sky_flasher.flash import FLASH_SCRIPT, _getvar, _is_sparse_list, _script_flashes
-from sky_flasher.sparse import RESPARSE_LIMIT, part_crc, plan_parts, read_image, read_sparse_list
+from sky_flasher.sparse import (
+    RESPARSE_LIMIT,
+    part_crc,
+    plan_parts,
+    read_image,
+    read_sparse_list,
+    sparse_size,
+)
 
 MIB = 1 << 20
+
+
+def _first_size_mib(data_bytes, count):
+    """Smallest whole-MiB split size that can give `count` parts. Every part takes at most its
+    split size, so `count` parts hold at least `data_bytes` between them. Rounded down, so the
+    search starts at or below that size."""
+    return max(1, data_bytes // count // MIB)
 
 
 def _crcs_match(image, blk, parts, want):
@@ -59,19 +74,27 @@ def main(argv):
     print(f"device max-download-size: {device_max}")
 
     blk, _length, entries = read_image(image)
+    data_bytes = sparse_size(entries, blk)
+    size_mib = _first_size_mib(data_bytes, count)
+    print(f"image takes {data_bytes // MIB} MiB in sparse form; "
+          f"trying whole MiB split sizes from {size_mib} upward")
+
     same_count = []
-    for size_mib in range(1, RESPARSE_LIMIT // MIB + 1):
-        size = size_mib * MIB
-        parts = plan_parts(entries, blk, size)
+    while size_mib <= RESPARSE_LIMIT // MIB:
+        parts = plan_parts(entries, blk, size_mib * MIB)
+        print(f"  {size_mib} MiB: {len(parts)} parts", flush=True)
+        if len(parts) < count:
+            break
         if len(parts) == count:
             same_count.append((size_mib, parts))
+        size_mib += 1
 
     print(f"split sizes (whole MiB) giving {count} parts: "
           f"{', '.join(str(s) for s, _ in same_count) or 'none'}")
 
-    hits = [size_mib for size_mib, parts in same_count if _crcs_match(image, blk, parts, want)]
-    if hits:
-        print(f"split size whose CRCs all match the ROM list: {', '.join(str(h) for h in hits)} MiB")
+    hit = next((s for s, parts in same_count if _crcs_match(image, blk, parts, want)), None)
+    if hit is not None:
+        print(f"split size whose CRCs all match the ROM list: {hit} MiB")
         print("✓ the CRC rule matches the ROM list")
         return 0
     print("✗ no split size matches the ROM list's CRCs")

@@ -142,6 +142,20 @@ def _split(entry, max_len, blk):
     return head, tail
 
 
+def sparse_size(entries, blk):
+    """Bytes the entries take in a sparse file: their chunks, with a header for each gap
+    between runs, not counting the file header. plan_parts keeps every part within its
+    size, so the parts of one split take at least this much together."""
+    total = 0
+    last_block = 0
+    for entry in entries:
+        if entry.block > last_block:
+            total += CHUNK_HDR
+        last_block = entry.block + _nblocks(entry, blk)
+        total += _chunk_size(entry, blk)
+    return total
+
+
 def plan_parts(entries, blk, max_size):
     """Port of libsparse sparse_file_resparse: returns a list of parts, each a list of Entry."""
     limit = max_size - PART_OVERHEAD
