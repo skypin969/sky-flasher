@@ -3,7 +3,6 @@ from pathlib import Path
 
 from sky_flasher.deps import ensure_deps
 from sky_flasher.flash import (
-    DOWNLOAD_FOLDER,
     FLASH_SCRIPT,
     find_images,
     find_roms,
@@ -13,15 +12,21 @@ from sky_flasher.flash import (
     wait_for_device,
 )
 from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
-from sky_flasher.style import gray, green, red
+from sky_flasher.style import dim_orange, green, red
 from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
+
+
+def folder_text(root, rel):
+    """The folder that holds rel, shown under its name. A file or folder directly in root shows the root path."""
+    folder = rel.rpartition("/")[0]
+    return folder if folder else f"{root.resolve()}/"
 
 
 def prompt_rom_choice(candidates, root):
     print()
     for i, path in enumerate(candidates, start=1):
         print(f" {i} {path.name}")
-        print(gray(f"   {path.relative_to(root).as_posix()}"))
+        print(dim_orange(f"   {folder_text(root, path.relative_to(root).as_posix())}"))
     print(" 0 Back")
 
     while True:
@@ -116,12 +121,12 @@ def prompt_partition_choice():
 
 
 def prompt_file_choice(entries):
-    """entries are (name, path) pairs; the path is shown in gray under the name.
-    Returns the chosen path, or None for Back."""
+    """entries are (name, value, folder) triples; the folder is shown in orange under the name.
+    Returns the chosen value, or None for Back."""
     print()
-    for i, (name, path) in enumerate(entries, start=1):
+    for i, (name, _value, folder) in enumerate(entries, start=1):
         print(f" {i} {name}")
-        print(gray(f"   {path}"))
+        print(dim_orange(f"   {folder}"))
     print(" 0 Back")
 
     while True:
@@ -155,14 +160,13 @@ def flash_file_img():
     fastboot_path = setup_fastboot()
 
     root = ensure_shared_storage()
-    download = root / DOWNLOAD_FOLDER
-    names = find_images(download)
+    names = find_images(root)
     if not names:
-        print("\n" + red(f"No .img files found in '{download}'"))
+        print("\n" + red(f"No .img files found in '{root}'"))
         print("\n Please download or transfer an image there.\n")
         return
 
-    entries = [(name, (download / name).relative_to(root).as_posix()) for name in names]
+    entries = [(Path(rel).name, rel, folder_text(root, rel)) for rel in names]
     while True:
         partition = prompt_partition_choice()
         if partition is None:
@@ -219,7 +223,7 @@ def adb_sideload():
             print("\n Please download or transfer a zip there.\n")
             return
 
-        path = prompt_file_choice([(Path(rel).name, rel) for rel in names])
+        path = prompt_file_choice([(Path(rel).name, rel, folder_text(root, rel)) for rel in names])
         if path is None:
             return
 

@@ -260,18 +260,24 @@ def run_flash_script(script_path, fastboot_path, check_crc=True):
     print("\n" + green("Flashing complete") + "\n")
 
 
-def find_images(download_dir):
-    """Names of .img files directly inside download_dir (subfolders are not searched), sorted by name."""
+def find_images(root):
+    """Paths relative to root (POSIX style) of every .img directly in root or in one folder below it,
+    sorted by path. The Android folder directly under root is not searched, and deeper folders are not searched."""
+    root = Path(root)
     try:
-        entries = os.listdir(download_dir)
+        folders = [root] + sorted(p for p in root.iterdir() if p.is_dir() and p.name != SKIPPED_FOLDER)
     except OSError:
         return []
-    names = [
-        name
-        for name in entries
-        if name.lower().endswith(IMAGE_EXTENSION) and os.path.isfile(os.path.join(download_dir, name))
-    ]
-    return sorted(names, key=str.lower)
+    results = []
+    for folder in folders:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            if name.lower().endswith(IMAGE_EXTENSION) and (folder / name).is_file():
+                results.append((folder / name).relative_to(root).as_posix())
+    return sorted(results, key=str.lower)
 
 
 def run_fastboot_flash(fastboot_path, partition, image_path):
