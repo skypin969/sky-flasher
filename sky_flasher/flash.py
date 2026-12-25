@@ -40,6 +40,7 @@ done
 exec "$SF_REAL_FASTBOOT" "$@"
 """
 
+REBOOT_TIMEOUT = 15  # seconds to wait for 'fastboot reboot' before checking whether the device is still listed
 SPINNER_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_INTERVAL = 0.08
 CLEAR_LINE = "\r\033[K"
@@ -290,7 +291,36 @@ def run_fastboot_flash(fastboot_path, partition, image_path):
     print("\n" + green("Flashing complete") + "\n")
 
 
+def _fastboot_device_listed(fastboot_path):
+    """True while 'fastboot devices' still lists a device. A timeout counts as not listed."""
+    try:
+        result = subprocess.run([fastboot_path, "devices"], capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        return False
+    return bool(result.stdout.strip())
+
+
 def run_fastboot_reboot(fastboot_path):
-    """Runs 'fastboot reboot' and shows its real output. Returns True if it succeeded."""
-    result = subprocess.run([fastboot_path, "reboot"])
-    return result.returncode == 0
+    """Runs 'fastboot reboot' and shows its real output. Returns True once the device has left fastboot.
+
+    fastboot can keep waiting after the device has already rebooted. If it is still running after
+    REBOOT_TIMEOUT seconds and no device is listed in fastboot any more, the reboot counts as done.
+    """
+    print("\nRebooting device...\n")
+    process = subprocess.Popen([fastboot_path, "reboot"])
+    try:
+        returncode = process.wait(timeout=REBOOT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        still_listed = _fastboot_device_listed(fastboot_path)
+        process.kill()
+        process.wait()
+        if still_listed:
+            print("\n" + red("✗ Device still in fastboot mode") + "\n")
+            return False
+        returncode = 0
+
+    if returncode != 0:
+        return False
+
+    print("\n" + green("Device rebooted") + "\n")
+    return True
