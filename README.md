@@ -140,7 +140,7 @@ Sideloads a `.zip` file through recovery.
 1. Choose a `.zip` file from the list.
 2. On the phone, start recovery, choose **ADB sideload**, and wait.
 3. sky-flasher waits until the device appears in sideload mode, then runs `adb sideload`.
-4. Progress is shown as `(Line N)`, where N is the percentage reported by adb.
+4. Each new progress value from adb is shown on its own line as `Send : <file>.zip [N]`, where N is the number of that line. The rest of adb's output is not shown.
 5. When the sideload finishes, the zip list is shown again, so you can sideload another file or choose `0 Back`.
 
 ADB SIDELOAD has no reboot option. When you are done, reboot the device from the recovery menu.
@@ -198,6 +198,7 @@ The folder path under each item is shown in dim yellow, so you can see where the
 | `device connected (sideload)` | The device is in ADB sideload mode and the zip can be sent. |
 | `Flashing complete` | The flash finished without errors. |
 | `Flashing failed (exit code N)` | The flash command or script stopped with exit code N. |
+| `Send : <file>.zip [N]` | One progress line from ADB SIDELOAD. N is the number of the line. |
 | `Sideload finished` | adb sideload finished without errors. |
 | `Sideload failed (exit code N)` | adb sideload stopped with exit code N. |
 | `device connected (adb)` | The device is running Android with USB debugging on, so files can be sent. |
@@ -206,7 +207,7 @@ The folder path under each item is shown in dim yellow, so you can see where the
 | `Device rebooted` | The device has left fastboot mode. |
 | `Device still in fastboot mode` | The reboot did not work, and the device is still listed in fastboot. |
 
-Output from fastboot, adb, and `flash_all.sh` is shown as it is. Errors from sky-flasher itself are shown in red, and successful steps in green.
+Output from fastboot, `adb push`, and `flash_all.sh` is shown as it is. ADB SIDELOAD shows only the `Send` lines described above. Errors from sky-flasher itself are shown in red, and successful steps in green.
 
 ## Troubleshooting
 
@@ -256,12 +257,12 @@ Read the output above the error message. It comes from adb. The file list is sho
 
 ### `Sideload failed (exit code N)`
 
-Read the output above the error message. The zip list is shown again, so you can choose the file again or go back.
+The `Send` lines above show how far the sideload got. adb's own error text is not shown. The zip list is shown again, so you can choose the file again or go back.
 
 ## Notes and safety
 
 - **Flashing can erase data and can leave a device unbootable.** Back up what you need and check the ROM and the partition before you flash. Use sky-flasher at your own risk.
-- sky-flasher does not change the output from fastboot, adb, or `flash_all.sh`.
+- sky-flasher does not change the output from fastboot or `flash_all.sh`.
 - SHARE FILES only copies files to the connected device. It does not delete or change files on the phone that runs Termux.
 - sky-flasher runs the `flash_all.sh` from the ROM folder that you choose. The script decides which partitions are written. The only change sky-flasher makes is the CRC list skip described in [FLASH FASTBOOT ROM](#1-flash-fastboot-rom).
 
