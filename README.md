@@ -22,7 +22,7 @@ Sky Flasher is a command-line tool for Termux. It flashes Xiaomi fastboot ROM fo
 - Flash a complete ROM folder with its `flash_all.sh` script.
 - Flash one `.img` file to `boot`, `init_boot`, `vendor_boot`, or any partition name you type.
 - Sideload a `.zip` file in recovery with ADB, with live progress.
-- Send any file from the phone's shared storage to the connected device's `Download` folder with ADB, while Android is running.
+- Send any file in the phone's `Download` folder to the connected device's `Download` folder with ADB, while Android is running.
 - Check the ROM's CRC list against the device's own split before flashing, when the device reports that it checks CRC.
 - Reboot the device from the menu after a flash.
 - Find files in the phone's shared storage automatically.
@@ -151,9 +151,9 @@ Works like FLASH FASTBOOT ROM, with the same ROM folder and script selection. Th
 
 ### 5. SHARE FILES
 
-Sends a file from the phone's shared storage to the connected device.
+Sends a file from the `Download` folder on the phone to the connected device.
 
-1. Choose a file from the list. Every file type is listed, including photos, videos, apps, and archives.
+1. Choose a file from the list. Only files directly in the `Download` folder are listed, of any type, including photos, videos, apps, and archives. Files in subfolders are not listed.
 2. Make sure the connected device is running Android with USB debugging turned on. sky-flasher waits until it finds the device.
 3. sky-flasher runs `adb push -Z` to copy the file to `/sdcard/Download/` on the device. The `-Z` option turns off transfer compression, because photos, videos, and apps are already compressed.
 4. adb's progress is shown as it is. When the push finishes, sky-flasher shows `File sent` and the file list again, so you can send another file or choose `0 Back`.
@@ -173,7 +173,7 @@ sky-flasher searches the phone's shared storage. This is `~/storage/shared` in T
 | FLASH FASTBOOT ROM / FLASH ROM PORTS | A folder that contains both `images` and `flash_all.sh` | Any depth | Folders named `Android` |
 | FLASH FILE IMG | `.img` files | The storage root and one folder below it | The `Android` folder in the root |
 | ADB SIDELOAD | `.zip` files | Any depth | The `Android` folder in the root |
-| SHARE FILES | Any file | Any depth | The `Android` folder in the root |
+| SHARE FILES | Any file | Only the `Download` folder, not its subfolders | Every subfolder |
 
 A ROM folder looks like this:
 
@@ -210,11 +210,12 @@ Output from fastboot, adb, and `flash_all.sh` is shown as it is. Errors from sky
 
 ## Troubleshooting
 
-### `No ROMs found`, `No .img files found`, or `No .zip files found`
+### `No ROMs found`, `No .img files found`, `No .zip files found`, or `No files found`
 
 - Check that the files are in the phone's shared storage, for example in `Download`.
 - For ROMs, check that the folder contains both `images` and `flash_all.sh`.
 - For `.img` files, check that they are in the storage root or one folder below it.
+- For SHARE FILES, check that the file is directly in `Download`. Files in subfolders are not listed.
 - Check that storage permission is granted. Run `termux-setup-storage`, tap **Allow**, and try again.
 
 ### `Storage permission was not granted`

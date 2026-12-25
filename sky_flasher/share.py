@@ -1,11 +1,10 @@
 """Send any file from shared storage to the phone with adb push, while Android is running."""
 
-import os
 import subprocess
 import time
 from pathlib import Path
 
-from sky_flasher.flash import SKIPPED_FOLDER, _WaitStatus
+from sky_flasher.flash import DOWNLOAD_FOLDER, _WaitStatus
 from sky_flasher.style import BOLD_WHITE, green, red
 
 ANDROID_STATE = "device"  # state shown by 'adb devices' while Android runs with USB debugging allowed
@@ -14,15 +13,13 @@ POLL_INTERVAL = 0.5
 
 
 def find_files(root):
-    """Paths of every file under root, relative to root (POSIX style), sorted by path.
-    Subfolders are searched. The Android folder directly under root is not searched."""
+    """Paths of the files directly in the Download folder under root, relative to root (POSIX style), sorted by name.
+    Subfolders and the files inside them are not listed. Returns an empty list if Download does not exist."""
     root = Path(root)
-    results = []
-    for current, dirs, files in os.walk(root):
-        if Path(current) == root and SKIPPED_FOLDER in dirs:
-            dirs.remove(SKIPPED_FOLDER)
-        for name in files:
-            results.append((Path(current) / name).relative_to(root).as_posix())
+    folder = root / DOWNLOAD_FOLDER
+    if not folder.is_dir():
+        return []
+    results = [f.relative_to(root).as_posix() for f in folder.iterdir() if f.is_file()]
     return sorted(results, key=str.lower)
 
 

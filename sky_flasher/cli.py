@@ -3,6 +3,7 @@ from pathlib import Path
 
 from sky_flasher.deps import ensure_deps
 from sky_flasher.flash import (
+    DOWNLOAD_FOLDER,
     FLASH_SCRIPT,
     find_images,
     find_roms,
@@ -238,7 +239,8 @@ def adb_sideload():
 
 
 def share_files():
-    """Returns to the main menu after Back. After each file is sent, the file list is shown again.
+    """Lists only the files directly in the Download folder. Returns to the main menu after Back.
+    After each file is sent, the file list is shown again.
 
     The phone must be running Android with USB debugging allowed. A failed push shows the file list again.
     """
@@ -248,7 +250,7 @@ def share_files():
     while True:
         names = find_files(root)
         if not names:
-            print("\n" + red(f"No files found under '{root}'"))
+            print("\n" + red(f"No files found under '{root / DOWNLOAD_FOLDER}'"))
             print("\n Please download or transfer a file there.\n")
             return
 
