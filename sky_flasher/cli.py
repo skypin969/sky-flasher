@@ -29,6 +29,7 @@ def prompt_rom_choice(candidates, root):
     for i, path in enumerate(candidates, start=1):
         print(f" {i} {path.name}")
         print(dim_yellow(f"   {folder_text(root, path.relative_to(root).as_posix())}"))
+    print()
     print(" 0 Back")
 
     while True:
@@ -43,6 +44,7 @@ def prompt_rom_choice(candidates, root):
 def prompt_script_choice():
     print()
     print(f" 1 {FLASH_SCRIPT}")
+    print()
     print(" 0 Back")
 
     while True:
@@ -107,6 +109,7 @@ def prompt_partition_choice():
         for i, name in enumerate(PARTITIONS, start=1):
             print(f" {i} {name}")
         print(" 4 Other partition")
+        print()
         print(" 0 Back")
 
         choice = input(f"\n Enter your {green('choice')} › ").strip()
@@ -129,6 +132,7 @@ def prompt_file_choice(entries):
     for i, (name, _value, folder) in enumerate(entries, start=1):
         print(f" {i} {name}")
         print(dim_yellow(f"   {folder}"))
+    print()
     print(" 0 Back")
 
     while True:
@@ -281,11 +285,11 @@ def main():
 
     allow_argv = True
     while True:
-        print("\n 1 FLASH FASTBOOT ROM")
-        print(" 2 FLASH FILE IMG")
-        print(" 3 ADB SIDELOAD")
-        print(" 4 FLASH ROM PORTS")
-        print(" 5 SHARE FILES")
+        print("\n 1 FLASH FASTBOOT ROM\n")
+        print(" 2 FLASH FILE IMG\n")
+        print(" 3 ADB SIDELOAD\n")
+        print(" 4 FLASH ROM PORTS\n")
+        print(" 5 SHARE FILES\n")
         print(" 0 Quit\n")
 
         choice = get_choice(allow_argv)
