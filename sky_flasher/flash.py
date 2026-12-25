@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from sky_flasher.sparse import LIST_HEADER, Split, read_sparse_list
-from sky_flasher.style import BOLD_RED, BOLD_WHITE, RESET, green, red
+from sky_flasher.style import BOLD_RED, BOLD_WHITE, RESET, dim_yellow, green, red
 
 FLASH_SCRIPT = "flash_all.sh"
 IMAGES_FOLDER = "images"
@@ -105,7 +105,7 @@ class _WaitStatus:
     def _run(self):
         frames = itertools.cycle(SPINNER_FRAMES)
         while not self._stop.is_set():
-            sys.stdout.write(f"{CLEAR_LINE}{self.color}{next(frames)} {self.text}{RESET}")
+            sys.stdout.write(f"{CLEAR_LINE}{dim_yellow(next(frames))} {self.color}{self.text}{RESET}")
             sys.stdout.flush()
             self._stop.wait(SPINNER_INTERVAL)
 
