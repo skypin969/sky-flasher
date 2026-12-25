@@ -125,7 +125,7 @@ After each flash, whether it succeeded or failed, sky-flasher shows this menu:
 
 - `1 Flash another file` returns to the partition menu.
 - `2 Reboot device` runs `fastboot reboot`.
-- `3 Back` returns to the main menu.
+- `0 Back` returns to the main menu.
 
 Reboot behaviour:
 

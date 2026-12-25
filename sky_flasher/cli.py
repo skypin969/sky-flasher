@@ -145,15 +145,15 @@ def prompt_file_choice(entries):
 
 
 def prompt_after_flash_choice():
-    """Shown after a flash attempt, on success or failure. Returns '1', '2' or '3'."""
+    """Shown after a flash attempt, on success or failure. Returns '1', '2' or '0'."""
     print()
-    print(" 1 Flash another file")
-    print(" 2 Reboot device")
-    print(" 3 Back")
+    print(" 1 Flash another file\n")
+    print(" 2 Reboot device\n")
+    print(" 0 Back")
 
     while True:
         choice = input(f"\n Enter your {green('choice')} › ").strip()
-        if choice in ("1", "2", "3"):
+        if choice in ("1", "2", "0"):
             return choice
         print("\n" + red("Invalid choice!"))
 
@@ -203,7 +203,7 @@ def flash_file_img():
             choice = prompt_after_flash_choice()
             if choice == "1":
                 break  # back to the partition menu
-            if choice == "3":
+            if choice == "0":
                 return
             try:
                 rebooted = run_fastboot_reboot(fastboot_path)
