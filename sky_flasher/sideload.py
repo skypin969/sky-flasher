@@ -5,11 +5,12 @@ import sys
 import time
 from pathlib import Path
 
-from sky_flasher.flash import SKIPPED_FOLDER
-from sky_flasher.style import green, red
+from sky_flasher.flash import SKIPPED_FOLDER, _WaitStatus
+from sky_flasher.style import BOLD_WHITE, green, red
 
 ZIP_EXTENSION = ".zip"
 SIDELOAD_STATE = "sideload"  # state shown by 'adb devices' while the device is in sideload mode
+RECOVERY_STATE = "recovery"  # state shown while the device is in recovery, before sideload is chosen
 POLL_INTERVAL = 0.5
 PERCENT_PATTERN = re.compile(rb"[ \t]*\(~\d+%\)")  # the '(~43%)' part of adb's progress line
 
@@ -29,20 +30,29 @@ def find_zips(root):
 
 
 def wait_for_sideload(adb_path):
-    """Returns once one device is listed in sideload state."""
-    while True:
-        try:
-            result = subprocess.run([adb_path, "devices"], capture_output=True, text=True, timeout=5)
-        except subprocess.TimeoutExpired:
-            time.sleep(POLL_INTERVAL)
-            continue
+    """Returns once one device is listed in sideload state. Shows a spinner while waiting."""
+    status = _WaitStatus()
+    status.start()
+    try:
+        while True:
+            try:
+                result = subprocess.run([adb_path, "devices"], capture_output=True, text=True, timeout=5)
+            except subprocess.TimeoutExpired:
+                time.sleep(POLL_INTERVAL)
+                continue
 
-        for line in result.stdout.splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1] == SIDELOAD_STATE:
+            states = [parts[1] for parts in (line.split() for line in result.stdout.splitlines()) if len(parts) == 2]
+            if SIDELOAD_STATE in states:
+                status.stop()
                 print("\n" + green("device connected (sideload)") + "\n")
                 return
-        time.sleep(POLL_INTERVAL)
+            if RECOVERY_STATE in states:
+                status.set("waiting for sideload...", BOLD_WHITE)
+            else:
+                status.set("device not connected...", BOLD_WHITE)
+            time.sleep(POLL_INTERVAL)
+    finally:
+        status.stop()
 
 
 def _without_percent(data):
