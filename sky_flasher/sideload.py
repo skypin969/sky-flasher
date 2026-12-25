@@ -91,5 +91,5 @@ def run_adb_sideload(adb_path, zip_path):
         print("\n" + red(f"✗ Sideload failed (exit code {returncode})") + "\n")
         return False
 
-    print("\nSideload finished\n")
+    print("\n" + green("Sideload finished") + "\n")
     return True
