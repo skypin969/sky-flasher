@@ -11,6 +11,7 @@ from sky_flasher.flash import (
     run_flash_script,
     wait_for_device,
 )
+from sky_flasher.share import find_files, run_adb_push, wait_for_android
 from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
 from sky_flasher.style import dim_yellow, green, red
 from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
@@ -236,6 +237,33 @@ def adb_sideload():
             return
 
 
+def share_files():
+    """Returns to the main menu after Back. After each file is sent, the file list is shown again.
+
+    The phone must be running Android with USB debugging allowed. A failed push shows the file list again.
+    """
+    adb_path = setup_adb()
+
+    root = ensure_shared_storage()
+    while True:
+        names = find_files(root)
+        if not names:
+            print("\n" + red(f"No files found under '{root}'"))
+            print("\n Please download or transfer a file there.\n")
+            return
+
+        path = prompt_file_choice([(Path(rel).name, rel, folder_text(root, rel)) for rel in names])
+        if path is None:
+            return
+
+        try:
+            wait_for_android(adb_path)
+            run_adb_push(adb_path, root / path)
+        except Exception as e:
+            print("\n" + red(f"✗ {e}") + "\n")
+            return
+
+
 def get_choice(allow_argv):
     if allow_argv and len(sys.argv) > 1:
         return sys.argv[1].lower()
@@ -255,6 +283,7 @@ def main():
         print(" 2 FLASH FILE IMG")
         print(" 3 ADB SIDELOAD")
         print(" 4 FLASH ROM PORTS")
+        print(" 5 SHARE FILES")
         print(" 0 Quit\n")
 
         choice = get_choice(allow_argv)
@@ -271,6 +300,8 @@ def main():
             action = adb_sideload
         elif choice == "4":
             action = flash_rom_ports
+        elif choice == "5":
+            action = share_files
         else:
             print(red(f"✗ Invalid choice: {choice}"))
             sys.exit(1)
