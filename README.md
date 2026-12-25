@@ -140,7 +140,7 @@ Sideloads a `.zip` file through recovery.
 1. Choose a `.zip` file from the list.
 2. On the phone, start recovery, choose **ADB sideload**, and wait.
 3. sky-flasher waits until the device appears in sideload mode, then runs `adb sideload`.
-4. Each new progress value from adb is shown on its own line as `Send : <file>.zip [N]`, where N is the number of that line. The rest of adb's output is not shown.
+4. Every progress update from adb is shown on its own line as `Send : <file>.zip [N]`. N counts these lines from 1, and it never repeats or skips. Messages from adb, such as errors, are shown in red. The `Total xfer` line is not shown.
 5. When the sideload finishes, the zip list is shown again, so you can sideload another file or choose `0 Back`.
 
 ADB SIDELOAD has no reboot option. When you are done, reboot the device from the recovery menu.
@@ -198,7 +198,7 @@ The folder path under each item is shown in dim yellow, so you can see where the
 | `device connected (sideload)` | The device is in ADB sideload mode and the zip can be sent. |
 | `Flashing complete` | The flash finished without errors. |
 | `Flashing failed (exit code N)` | The flash command or script stopped with exit code N. |
-| `Send : <file>.zip [N]` | One progress line from ADB SIDELOAD. N is the number of the line. |
+| `Send : <file>.zip [N]` | One progress update from ADB SIDELOAD. N is the number of the line, counted from 1. |
 | `Sideload finished` | adb sideload finished without errors. |
 | `Sideload failed (exit code N)` | adb sideload stopped with exit code N. |
 | `device connected (adb)` | The device is running Android with USB debugging on, so files can be sent. |
@@ -207,7 +207,7 @@ The folder path under each item is shown in dim yellow, so you can see where the
 | `Device rebooted` | The device has left fastboot mode. |
 | `Device still in fastboot mode` | The reboot did not work, and the device is still listed in fastboot. |
 
-Output from fastboot, `adb push`, and `flash_all.sh` is shown as it is. ADB SIDELOAD shows only the `Send` lines described above. Errors from sky-flasher itself are shown in red, and successful steps in green.
+Output from fastboot, `adb push`, and `flash_all.sh` is shown as it is. ADB SIDELOAD shows the `Send` lines described above, and messages from adb such as errors, in red. Errors from sky-flasher itself are shown in red, and successful steps in green.
 
 ## Troubleshooting
 
@@ -257,7 +257,7 @@ Read the output above the error message. It comes from adb. The file list is sho
 
 ### `Sideload failed (exit code N)`
 
-The `Send` lines above show how far the sideload got. adb's own error text is not shown. The zip list is shown again, so you can choose the file again or go back.
+Read the messages above the error message. They come from adb, and the `Send` lines show how far the sideload got. The zip list is shown again, so you can choose the file again or go back.
 
 ## Notes and safety
 
