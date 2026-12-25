@@ -1,32 +1,256 @@
 # Sky Flasher
 
-Flash Xiaomi fastboot ROMs, flash single image files, and sideload zip files from Termux.
+Sky Flasher is a command-line tool for Termux. It flashes Xiaomi fastboot ROM folders, flashes single `.img` files, and sideloads `.zip` files through recovery, all from an Android phone connected to the device with a USB OTG cable.
+
+## Table of contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Menu options](#menu-options)
+- [Where files are found](#where-files-are-found)
+- [Messages you will see](#messages-you-will-see)
+- [Troubleshooting](#troubleshooting)
+- [Notes and safety](#notes-and-safety)
+- [Project structure](#project-structure)
+- [Acknowledgements](#acknowledgements)
+
+## Features
+
+- Flash a complete ROM folder with its `flash_all.sh` script.
+- Flash one `.img` file to `boot`, `init_boot`, `vendor_boot`, or any partition name you type.
+- Sideload a `.zip` file in recovery with ADB, with live progress.
+- Check the ROM's CRC list against the device's own split before flashing, when the device reports that it checks CRC.
+- Reboot the device from the menu after a flash.
+- Find files in the phone's shared storage automatically.
 
 ## Requirements
 
-- Termux on an Android phone (aarch64 or arm)
-- The Termux:API app (`com.termux.api`)
-- A USB OTG cable
+- An Android phone with [Termux](https://termux.dev), on an aarch64 or arm processor.
+- The Termux:API app (`com.termux.api`). Download it from the [termux-api releases page](https://github.com/termux/termux-api/releases/latest).
+- A USB OTG cable to connect the device to the phone.
+- Storage permission for Termux. The first run asks for it with `termux-setup-storage`.
+- An internet connection for the installation.
+- A Xiaomi device with fastboot access. Flashing fastboot ROMs usually needs an unlocked bootloader.
 
 ## Installation
+
+Run this in Termux:
 
 ```sh
 curl -sS https://raw.githubusercontent.com/skypin969/sky-flasher/main/install.sh | bash
 ```
 
-## Usage
+The install script does the following:
+
+1. Updates Termux packages and fixes broken packages.
+2. Installs Python 3.
+3. Installs pip.
+4. Installs libusb.
+5. Installs termux-api.
+6. Installs [termux-adb](https://github.com/nohajc/termux-adb).
+7. Installs sky-flasher from GitHub.
+8. Downloads the MesloLGS NF font for Termux.
+
+The script stops with a clear message if the architecture is not aarch64 or arm, if storage permission is missing, or if the Termux:API app is not installed.
+
+### Manual installation
+
+If Python and termux-adb are already set up, you can install sky-flasher directly:
 
 ```sh
-sky-flasher
+pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip
 ```
 
-- `1 FLASH FASTBOOT ROM`: flash a ROM folder with its `flash_all.sh`.
-- `2 FLASH FILE IMG`: flash one `.img` file to a partition.
-- `3 ADB SIDELOAD`: sideload a `.zip` file from recovery.
-- `4 FLASH ROM PORTS`: same as option 1, without the CRC check.
+### First run
 
-Put your ROM folders, image files and zip files in the phone's shared storage, such as `Download`.
+- sky-flasher checks libusb and termux-api once and installs them if they are missing.
+- The first time you use a fastboot or adb option, sky-flasher installs termux-adb if it is not there yet.
+- sky-flasher adds `allow-external-apps = true` to `~/.termux/termux.properties` when it is missing and reloads the Termux settings.
 
-## Warning
+## Quick start
 
-Flashing can erase data. Use at your own risk.
+1. Put your files in the phone's shared storage, for example in `Download`.
+2. Open Termux and run:
+
+   ```sh
+   sky-flasher
+   ```
+
+3. Type the number of an option and press Enter.
+
+## Menu options
+
+```
+1 FLASH FASTBOOT ROM
+2 FLASH FILE IMG
+3 ADB SIDELOAD
+4 FLASH ROM PORTS
+0 Quit
+```
+
+Choose `0 Back` in any sub-menu to go back one step.
+
+### 1. FLASH FASTBOOT ROM
+
+Flashes a ROM folder with its `flash_all.sh` script.
+
+1. Choose a ROM folder from the list.
+2. Choose `flash_all.sh`.
+3. Put the device in fastboot mode. sky-flasher waits until it finds the device.
+4. The script runs with bash from inside the ROM folder.
+5. When it finishes, sky-flasher returns to the main menu.
+
+Before the script runs, sky-flasher checks the ROM's CRC list if the device reports `crc` as `1`:
+
+- If the number of parts for each partition matches the device's own split, the script runs unchanged.
+- If the numbers differ, sky-flasher does not flash the CRC list, and the device's own split is used. It shows which partitions differ before flashing.
+- If the check cannot be completed, nothing is flashed.
+
+### 2. FLASH FILE IMG
+
+Flashes one `.img` file to one partition.
+
+1. Choose a partition: `boot`, `init_boot`, `vendor_boot`, or `4 Other partition` to type a name.
+2. Choose an `.img` file from the list.
+3. Put the device in fastboot mode. sky-flasher waits until it finds the device.
+4. The file is flashed with `fastboot flash`.
+
+After each flash, whether it succeeded or failed, sky-flasher shows this menu:
+
+- `1 Flash another file` returns to the partition menu.
+- `2 Reboot device` runs `fastboot reboot`.
+- `3 Back` returns to the main menu.
+
+Reboot behaviour:
+
+- sky-flasher shows the output from `fastboot reboot` and then `Device rebooted`.
+- If fastboot is still running after 15 seconds and the device is no longer listed in fastboot, sky-flasher shows `Device rebooted` anyway.
+- If the device is still listed in fastboot, sky-flasher shows `Device still in fastboot mode` and returns to this menu.
+
+### 3. ADB SIDELOAD
+
+Sideloads a `.zip` file through recovery.
+
+1. Choose a `.zip` file from the list.
+2. On the phone, start recovery, choose **ADB sideload**, and wait.
+3. sky-flasher waits until the device appears in sideload mode, then runs `adb sideload`.
+4. Progress is shown as `(Line N)`, where N is the percentage reported by adb.
+5. When the sideload finishes, the zip list is shown again, so you can sideload another file or choose `0 Back`.
+
+ADB SIDELOAD has no reboot option. When you are done, reboot the device from the recovery menu.
+
+### 4. FLASH ROM PORTS
+
+Works like FLASH FASTBOOT ROM, with the same ROM folder and script selection. The difference is that `flash_all.sh` runs unchanged, without the CRC check.
+
+## Where files are found
+
+sky-flasher searches the phone's shared storage. This is `~/storage/shared` in Termux, which is the internal storage root (`/storage/emulated/0`).
+
+| Option | What it looks for | How far it searches | Skipped folders |
+| --- | --- | --- | --- |
+| FLASH FASTBOOT ROM / FLASH ROM PORTS | A folder that contains both `images` and `flash_all.sh` | Any depth | Folders named `Android` |
+| FLASH FILE IMG | `.img` files | The storage root and one folder below it | The `Android` folder in the root |
+| ADB SIDELOAD | `.zip` files | Any depth | The `Android` folder in the root |
+
+A ROM folder looks like this:
+
+```
+Download/
+└── my-rom/
+    ├── flash_all.sh
+    └── images/
+        ├── boot.img
+        └── ...
+```
+
+The folder path under each item is shown in dim yellow, so you can see where the file is.
+
+## Messages you will see
+
+| Message | Meaning |
+| --- | --- |
+| `device connected` | fastboot found the device. |
+| `device not connected...` | sky-flasher is still waiting for the device. |
+| `no permission ...` | fastboot cannot access the USB device yet. |
+| `device connected (sideload)` | The device is in ADB sideload mode and the zip can be sent. |
+| `Flashing complete` | The flash finished without errors. |
+| `Flashing failed (exit code N)` | The flash command or script stopped with exit code N. |
+| `Sideload finished` | adb sideload finished without errors. |
+| `Sideload failed (exit code N)` | adb sideload stopped with exit code N. |
+| `Device rebooted` | The device has left fastboot mode. |
+| `Device still in fastboot mode` | The reboot did not work, and the device is still listed in fastboot. |
+
+Output from fastboot, adb, and `flash_all.sh` is shown as it is. Errors from sky-flasher itself are shown in red, and successful steps in green.
+
+## Troubleshooting
+
+### `No ROMs found`, `No .img files found`, or `No .zip files found`
+
+- Check that the files are in the phone's shared storage, for example in `Download`.
+- For ROMs, check that the folder contains both `images` and `flash_all.sh`.
+- For `.img` files, check that they are in the storage root or one folder below it.
+- Check that storage permission is granted. Run `termux-setup-storage`, tap **Allow**, and try again.
+
+### `Storage permission was not granted`
+
+Run `termux-setup-storage`, tap **Allow** on the Android prompt, and run `sky-flasher` again.
+
+### `com.termux.api is not installed`
+
+Install the Termux:API app from the [termux-api releases page](https://github.com/termux/termux-api/releases/latest), then run `sky-flasher` again.
+
+### `device not connected...` keeps showing
+
+- Check the USB OTG cable and the connection to the device.
+- For fastboot, check that the device is in fastboot mode.
+- For ADB sideload, check that recovery shows **ADB sideload** and is waiting.
+- If Termux:API asks for permission to use the USB device, allow it.
+
+### `no permission ...`
+
+fastboot cannot access the USB device. Accept the USB access prompt from Termux:API if it appears, then unplug and reconnect the device.
+
+### `Could not match the device split to the ROM's CRC list`
+
+sky-flasher stopped before writing anything to the device. The ROM package may not match the device, so check the package before trying again.
+
+### `Flashing failed (exit code N)`
+
+Read the output above the error message. It comes from fastboot or `flash_all.sh`.
+
+### `Device still in fastboot mode`
+
+The device did not leave fastboot after the reboot command. Reboot it manually or unplug and reconnect it, then choose `2 Reboot device` again if needed.
+
+### `Sideload failed (exit code N)`
+
+Read the output above the error message. The zip list is shown again, so you can choose the file again or go back.
+
+## Notes and safety
+
+- **Flashing can erase data and can leave a device unbootable.** Back up what you need and check the ROM and the partition before you flash. Use sky-flasher at your own risk.
+- sky-flasher does not change the output from fastboot, adb, or `flash_all.sh`.
+- sky-flasher runs the `flash_all.sh` from the ROM folder that you choose. The script decides which partitions are written. The only change sky-flasher makes is the CRC list skip described in [FLASH FASTBOOT ROM](#1-flash-fastboot-rom).
+
+## Project structure
+
+```
+sky_flasher/
+├── cli.py          Main menu and the flow of each option
+├── flash.py        ROM folders, fastboot flashing, CRC check, reboot
+├── sideload.py     Zip list and adb sideload
+├── sparse.py       Split planning that follows fastboot's rules
+├── termux.py       Storage access, termux-adb setup, USB access
+├── deps.py         First-run dependency check
+└── style.py        Terminal colors
+install.sh          One-line installer for Termux
+pyproject.toml      Package metadata
+```
+
+## Acknowledgements
+
+- [termux-adb](https://github.com/nohajc/termux-adb) by nohajc, used for adb and fastboot access.
+- [Termux](https://termux.dev) and [Termux:API](https://github.com/termux/termux-api).
