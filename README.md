@@ -15,6 +15,7 @@ Sky Flasher is a command-line tool for Termux. It flashes Xiaomi fastboot ROM fo
 - [Notes and safety](#notes-and-safety)
 - [Project structure](#project-structure)
 - [Acknowledgements](#acknowledgements)
+- [Contact](#contact)
 
 ## Features
 
@@ -254,3 +255,7 @@ pyproject.toml      Package metadata
 
 - [termux-adb](https://github.com/nohajc/termux-adb) by nohajc, used for adb and fastboot access.
 - [Termux](https://termux.dev) and [Termux:API](https://github.com/termux/termux-api).
+
+## Contact
+
+- Telegram: [Skypin969](https://t.me/Skypin969)
