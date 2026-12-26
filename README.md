@@ -1,12 +1,18 @@
 # Sky Flasher
 
-Sky Flasher is a command-line tool for Termux. It flashes Xiaomi fastboot ROM folders, flashes single `.img` files, sideloads `.zip` files through recovery, and sends any file to the connected device with ADB. All of it runs from an Android phone connected to the device with a USB OTG cable.
+Sky Flasher is a command-line tool. It flashes Xiaomi fastboot ROM folders, flashes single `.img` files, sideloads `.zip` files through recovery, and sends any file to the connected device with ADB. It runs in two places:
+
+- **Termux** on an Android phone, connected to the device with a USB OTG cable.
+- **Windows** on a PC, connected to the device with a USB cable.
+
+The menu and the steps are the same in both. What differs is the tools they use and the ROM script they run: `flash_all.sh` on Termux, `flash_all.bat` on Windows.
 
 ## Table of contents
 
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Installation on Windows](#installation-on-windows)
 - [Quick start](#quick-start)
 - [Menu options](#menu-options)
 - [Where files are found](#where-files-are-found)
@@ -19,23 +25,36 @@ Sky Flasher is a command-line tool for Termux. It flashes Xiaomi fastboot ROM fo
 
 ## Features
 
-- Flash a complete ROM folder with its `flash_all.sh` script.
+- Flash a complete ROM folder with its `flash_all.sh` script (Termux) or `flash_all.bat` script (Windows).
 - Flash one `.img` file to `boot`, `init_boot`, `vendor_boot`, or any partition name you type.
 - Sideload a `.zip` file in recovery with ADB, with live progress.
 - Send any file in the phone's `Download` folder to the connected device's `Download` folder with ADB, while Android is running.
 - Check the ROM's CRC list against the device's own split before flashing, when the device reports that it checks CRC.
 - Reboot the device from the menu after a flash.
-- Find files in the phone's shared storage automatically.
+- Find files in the phone's shared storage, or in the folder you chose on Windows, automatically.
 
 ## Requirements
+
+### Both
+
+- A Xiaomi device with fastboot access. Flashing fastboot ROMs usually needs an unlocked bootloader.
+- For SHARE FILES: the device running Android with USB debugging turned on, and the **Allow USB debugging?** prompt accepted on that device.
+
+### Termux
 
 - An Android phone with [Termux](https://termux.dev), on an aarch64 or arm processor.
 - The Termux:API app (`com.termux.api`). Download it from the [termux-api releases page](https://github.com/termux/termux-api/releases/latest).
 - A USB OTG cable to connect the device to the phone.
 - Storage permission for Termux. The first run asks for it with `termux-setup-storage`.
 - An internet connection for the installation.
-- A Xiaomi device with fastboot access. Flashing fastboot ROMs usually needs an unlocked bootloader.
-- For SHARE FILES: the device running Android with USB debugging turned on, and the **Allow USB debugging?** prompt accepted on that device.
+
+### Windows
+
+- A PC with Python 3.9 or newer.
+- Android SDK Platform-Tools, which contains `fastboot.exe` and `adb.exe`. Download it from the [Platform-Tools page](https://developer.android.com/tools/releases/platform-tools), and add its folder to the PATH.
+- A USB driver that lets Windows see the device in fastboot mode and in ADB mode.
+- A USB data cable.
+- An internet connection for the installation.
 
 ## Installation
 
@@ -66,18 +85,61 @@ If Python and termux-adb are already set up, you can install sky-flasher directl
 pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip
 ```
 
-### First run
+### First run on Termux
 
 - sky-flasher checks libusb and termux-api once and installs them if they are missing.
 - The first time you use a fastboot or adb option, sky-flasher installs termux-adb if it is not there yet.
 - sky-flasher adds `allow-external-apps = true` to `~/.termux/termux.properties` when it is missing and reloads the Termux settings.
 
+## Installation on Windows
+
+Run these steps in Command Prompt or PowerShell.
+
+### Install the tools
+
+1. Install Python 3.9 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**.
+2. Download [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and unzip it. Add its folder to the PATH: open **Edit the system environment variables**, choose **Environment Variables**, select **Path** under user variables, choose **Edit**, then **New**, and type the folder path.
+3. If Windows does not show the device in fastboot or ADB mode, install the USB driver for the device.
+4. Open a new Command Prompt or PowerShell window, so it picks up the new PATH, and check the tools:
+
+   ```
+   fastboot --version
+   adb version
+   ```
+
+### Install sky-flasher
+
+```
+python -m pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip
+```
+
+If `sky-flasher` is not found afterwards, run it as a module instead: `python -m sky_flasher.cli`.
+
+### First run on Windows
+
+- sky-flasher does not install anything on Windows. `fastboot.exe` and `adb.exe` must already be on the PATH. If one is missing, sky-flasher says so and stops.
+- The first time, sky-flasher asks for the folder that holds your ROMs and files. `1` is your Downloads folder. `2` lets you type another folder.
+- Your choice is saved in `%USERPROFILE%\.sky-flasher\windows_root.txt`. To choose again, delete that file.
+
 ## Quick start
+
+### Termux
 
 1. Put your files in the phone's shared storage, for example in `Download`.
 2. Open Termux and run:
 
    ```sh
+   sky-flasher
+   ```
+
+3. Type the number of an option and press Enter.
+
+### Windows
+
+1. Put your ROM folders and files in the folder you chose on first run, for example in `Downloads`.
+2. Open Command Prompt or PowerShell and run:
+
+   ```
    sky-flasher
    ```
 
@@ -98,15 +160,15 @@ Choose `0 Back` in any sub-menu to go back one step.
 
 ### 1. FLASH FASTBOOT ROM
 
-Flashes a ROM folder with its `flash_all.sh` script.
+Flashes a ROM folder with its `flash_all.sh` script on Termux, or its `flash_all.bat` script on Windows.
 
 1. Choose a ROM folder from the list.
-2. Choose `flash_all.sh`.
+2. Choose `1` for the script: `flash_all.sh` on Termux, `flash_all.bat` on Windows.
 3. Put the device in fastboot mode. sky-flasher waits until it finds the device.
-4. The script runs with bash from inside the ROM folder.
+4. The script runs from inside the ROM folder: with `bash` on Termux, and with `cmd` on Windows.
 5. When it finishes, sky-flasher returns to the main menu.
 
-Before the script runs, sky-flasher checks the ROM's CRC list if the device reports `crc` as `1`:
+Before the script runs, sky-flasher checks the ROM's CRC list if the device reports `crc` as `1`. The check is the same on Termux and Windows:
 
 - If the number of parts for each partition matches the device's own split, the script runs unchanged.
 - If the numbers differ, sky-flasher does not flash the CRC list, and the device's own split is used. It shows which partitions differ before flashing.
@@ -147,7 +209,7 @@ ADB SIDELOAD has no reboot option. When you are done, reboot the device from the
 
 ### 4. FLASH ROM PORTS
 
-Works like FLASH FASTBOOT ROM, with the same ROM folder and script selection. The difference is that `flash_all.sh` runs unchanged, without the CRC check.
+Works like FLASH FASTBOOT ROM, with the same ROM folder and script selection. The difference is that the script runs unchanged, without the CRC check.
 
 ### 5. SHARE FILES
 
@@ -163,14 +225,15 @@ Notes:
 - The file is copied to the connected device, not to the phone that runs Termux.
 - `.apk` files are copied only. sky-flasher does not install them.
 - Large files take time. The speed depends on the OTG cable, the USB port, and the storage speed of the device.
+- On Windows, SHARE FILES lists the files directly in a folder named `Download` inside the folder you chose on first run. It then sends the file with the same `adb push -Z` command.
 
 ## Where files are found
 
-sky-flasher searches the phone's shared storage. This is `~/storage/shared` in Termux, which is the internal storage root (`/storage/emulated/0`).
+On Termux, sky-flasher searches the phone's shared storage. This is `~/storage/shared`, which is the internal storage root (`/storage/emulated/0`). On Windows, it searches the folder you chose on first run.
 
 | Option | What it looks for | How far it searches | Skipped folders |
 | --- | --- | --- | --- |
-| FLASH FASTBOOT ROM / FLASH ROM PORTS | A folder that contains both `images` and `flash_all.sh` | Any depth | Folders named `Android` |
+| FLASH FASTBOOT ROM / FLASH ROM PORTS | A folder that contains both `images` and `flash_all.sh` (Termux) or `flash_all.bat` (Windows) | Any depth | Folders named `Android` |
 | FLASH FILE IMG | `.img` files | The storage root and one folder below it | The `Android` folder in the root |
 | ADB SIDELOAD | `.zip` files | Any depth | The `Android` folder in the root |
 | SHARE FILES | Any file | Only the `Download` folder, not its subfolders | Every subfolder |
@@ -181,10 +244,13 @@ A ROM folder looks like this:
 Download/
 └── my-rom/
     ├── flash_all.sh
+    ├── flash_all.bat
     └── images/
         ├── boot.img
         └── ...
 ```
+
+Each ROM package has both scripts, with the same steps. sky-flasher runs the one for its platform: `flash_all.sh` on Termux, `flash_all.bat` on Windows.
 
 The folder path under each item is shown in dim yellow, so you can see where the file is.
 
@@ -213,8 +279,8 @@ Output from fastboot, `adb push`, and `flash_all.sh` is shown as it is. ADB SIDE
 
 ### `No ROMs found`, `No .img files found`, `No .zip files found`, or `No files found`
 
-- Check that the files are in the phone's shared storage, for example in `Download`.
-- For ROMs, check that the folder contains both `images` and `flash_all.sh`.
+- Check that the files are in the phone's shared storage, for example in `Download`. On Windows, check that they are in the folder you chose.
+- For ROMs, check that the folder contains both `images` and `flash_all.sh` (Termux) or `flash_all.bat` (Windows).
 - For `.img` files, check that they are in the storage root or one folder below it.
 - For SHARE FILES, check that the file is directly in `Download`. Files in subfolders are not listed.
 - Check that storage permission is granted. Run `termux-setup-storage`, tap **Allow**, and try again.
@@ -259,24 +325,37 @@ Read the output above the error message. It comes from adb. The file list is sho
 
 Read the messages above the error message. They come from adb, and the `Send` lines show how far the sideload got. The zip list is shown again, so you can choose the file again or go back.
 
+### `fastboot.exe not found` or `adb.exe not found` (Windows)
+
+Install Android SDK Platform-Tools, add its folder to the PATH, then open a new Command Prompt or PowerShell window and run `sky-flasher` again. A window that was already open does not see the new PATH.
+
+### `'<folder>' is not a folder` (Windows)
+
+The folder path you typed does not exist. Type the full path, for example `C:\Users\<you>\Downloads`. To choose again, delete `%USERPROFILE%\.sky-flasher\windows_root.txt`.
+
+### `device not connected...` keeps showing (Windows)
+
+Check the USB cable and the connection. If Windows does not show the device, install its USB driver. For SHARE FILES, check that the device is running Android with USB debugging on, and accept the **Allow USB debugging?** prompt on the device.
+
 ## Notes and safety
 
 - **Flashing can erase data and can leave a device unbootable.** Back up what you need and check the ROM and the partition before you flash. Use sky-flasher at your own risk.
 - sky-flasher does not change the output from fastboot or `flash_all.sh`.
 - SHARE FILES only copies files to the connected device. It does not delete or change files on the phone that runs Termux.
-- sky-flasher runs the `flash_all.sh` from the ROM folder that you choose. The script decides which partitions are written. The only change sky-flasher makes is the CRC list skip described in [FLASH FASTBOOT ROM](#1-flash-fastboot-rom).
+- sky-flasher runs the `flash_all.sh` (Termux) or `flash_all.bat` (Windows) from the ROM folder that you choose. The script decides which partitions are written. The only change sky-flasher makes is the CRC list skip described in [FLASH FASTBOOT ROM](#1-flash-fastboot-rom).
 
 ## Project structure
 
 ```
 sky_flasher/
-├── cli.py          Main menu and the flow of each option
+├── cli.py          Main menu and the flow of each option; picks the Termux or Windows parts
 ├── flash.py        ROM folders, fastboot flashing, CRC check, reboot
 ├── sideload.py     Zip list and adb sideload
 ├── share.py        File list and adb push
 ├── sparse.py       Split planning that follows fastboot's rules
-├── termux.py       Storage access, termux-adb setup, USB access
-├── deps.py         First-run dependency check
+├── termux.py       Storage access, termux-adb setup, USB access (Termux only)
+├── deps.py         First-run dependency check (Termux only)
+├── windows.py      Folder choice, fastboot.exe and adb.exe, flash_all.bat (Windows only)
 └── style.py        Terminal colors
 install.sh          One-line installer for Termux
 pyproject.toml      Package metadata

@@ -1,21 +1,32 @@
 import sys
 from pathlib import Path
 
-from sky_flasher.deps import ensure_deps
 from sky_flasher.flash import (
     DOWNLOAD_FOLDER,
-    FLASH_SCRIPT,
     find_images,
-    find_roms,
     run_fastboot_flash,
     run_fastboot_reboot,
-    run_flash_script,
     wait_for_device,
 )
 from sky_flasher.share import find_files, run_adb_push, wait_for_android
 from sky_flasher.sideload import find_zips, run_adb_sideload, wait_for_sideload
 from sky_flasher.style import dim_yellow, green, red
-from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
+
+# Only the steps that differ between Termux and Windows are chosen here. Everything else is shared.
+if sys.platform == "win32":
+    from sky_flasher.windows import (
+        FLASH_SCRIPT,
+        ensure_deps,
+        ensure_shared_storage,
+        find_roms,
+        run_flash_script,
+        setup_adb,
+        setup_fastboot,
+    )
+else:
+    from sky_flasher.deps import ensure_deps
+    from sky_flasher.flash import FLASH_SCRIPT, find_roms, run_flash_script
+    from sky_flasher.termux import ensure_shared_storage, setup_adb, setup_fastboot
 
 
 def folder_text(root, rel):
