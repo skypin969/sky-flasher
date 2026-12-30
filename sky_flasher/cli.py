@@ -4,8 +4,11 @@ from pathlib import Path
 from sky_flasher.flash import (
     DOWNLOAD_FOLDER,
     find_images,
+    run_fastboot_check_slot,
     run_fastboot_flash,
     run_fastboot_reboot,
+    run_fastboot_reboot_bootloader,
+    run_fastboot_set_active,
     wait_for_device,
 )
 from sky_flasher.share import find_files, run_adb_push, wait_for_android
@@ -111,15 +114,22 @@ def _flash_rom(check_crc):
 
 
 PARTITIONS = ["boot", "init_boot", "vendor_boot"]
+SET_SLOT = "set-slot"  # prompt_partition_choice returns (SET_SLOT, "a") or (SET_SLOT, "b")
+CHECK_SLOT = "check-slot"  # prompt_partition_choice returns (CHECK_SLOT, None)
 
 
 def prompt_partition_choice():
-    """Returns a partition name, or None for Back. An empty custom name shows this menu again."""
+    """Returns a partition name, a (SET_SLOT, slot) or (CHECK_SLOT, None) tuple, or None for Back.
+    An empty custom name shows this menu again."""
     while True:
         print()
         for i, name in enumerate(PARTITIONS, start=1):
             print(f" {i} {name}")
         print(" 4 Other partition")
+        print()
+        print(" 5 Switch to slot a")
+        print(" 6 Switch to slot b")
+        print(" 7 Check current slot")
         print()
         print(" 0 Back")
 
@@ -128,6 +138,12 @@ def prompt_partition_choice():
             return None
         if choice in ("1", "2", "3"):
             return PARTITIONS[int(choice) - 1]
+        if choice == "5":
+            return (SET_SLOT, "a")
+        if choice == "6":
+            return (SET_SLOT, "b")
+        if choice == "7":
+            return (CHECK_SLOT, None)
         if choice == "4":
             name = input("\nPartition name: ").strip()
             if name:
@@ -156,23 +172,58 @@ def prompt_file_choice(entries):
 
 
 def prompt_after_flash_choice():
-    """Shown after a flash attempt, on success or failure. Returns '1', '2' or '0'."""
+    """Shown after a flash attempt, on success or failure, and after a slot change. Returns '1', '2', '3' or '0'."""
     print()
     print(" 1 Flash another file\n")
     print(" 2 Reboot device\n")
+    print(" 3 Reboot to bootloader\n")
     print(" 0 Back")
 
     while True:
         choice = input(f"\n Enter your {green('choice')} › ").strip()
-        if choice in ("1", "2", "0"):
+        if choice in ("1", "2", "3", "0"):
             return choice
         print("\n" + red("Invalid choice!"))
 
 
+def _wait_for_fastboot(fastboot_path):
+    """Waits until fastboot finds the device. Returns False when sky-flasher must stop."""
+    try:
+        wait_for_device(fastboot_path)
+    except SystemExit:
+        return False
+    except Exception as e:
+        print("\n" + red(f"✗ {e}") + "\n")
+        return False
+    return True
+
+
+def _after_flash_menu(fastboot_path):
+    """Shows the post-flash menu until a choice ends it. Returns True to go back to the partition menu,
+    False to return to the main menu."""
+    while True:
+        choice = prompt_after_flash_choice()
+        if choice == "1":
+            return True
+        if choice == "0":
+            return False
+        try:
+            if choice == "2":
+                rebooted = run_fastboot_reboot(fastboot_path)
+            else:
+                rebooted = run_fastboot_reboot_bootloader(fastboot_path)
+        except Exception as e:
+            print("\n" + red(f"✗ {e}") + "\n")
+            return False
+        if rebooted:
+            return False
+
+
 def flash_file_img():
-    """Returns to the main menu after Back, after a successful Reboot device, or after an unexpected error.
+    """Returns to the main menu after Back, after a successful reboot, or after an unexpected error.
 
     Flash another file returns to the partition menu. A failed flash or a failed reboot shows the post-flash menu again.
+    The slot and check choices are in the partition menu; a slot change shows the post-flash menu.
     """
     fastboot_path = setup_fastboot()
 
@@ -185,21 +236,29 @@ def flash_file_img():
 
     entries = [(Path(rel).name, rel, folder_text(root, rel)) for rel in names]
     while True:
-        partition = prompt_partition_choice()
-        if partition is None:
+        choice = prompt_partition_choice()
+        if choice is None:
             return
 
+        if isinstance(choice, tuple):
+            action, slot = choice
+            if not _wait_for_fastboot(fastboot_path):
+                return
+            if action == CHECK_SLOT:
+                run_fastboot_check_slot(fastboot_path)
+                continue
+            run_fastboot_set_active(fastboot_path, slot)
+            if not _after_flash_menu(fastboot_path):
+                return
+            continue
+
+        partition = choice
         image = prompt_file_choice(entries)
         if image is None:
             continue
 
         print("\nEnsure you're in Fastboot mode\n")
-        try:
-            wait_for_device(fastboot_path)
-        except SystemExit:
-            return
-        except Exception as e:
-            print("\n" + red(f"✗ {e}") + "\n")
+        if not _wait_for_fastboot(fastboot_path):
             return
 
         try:
@@ -210,19 +269,8 @@ def flash_file_img():
             print("\n" + red(f"✗ {e}") + "\n")
             return
 
-        while True:
-            choice = prompt_after_flash_choice()
-            if choice == "1":
-                break  # back to the partition menu
-            if choice == "0":
-                return
-            try:
-                rebooted = run_fastboot_reboot(fastboot_path)
-            except Exception as e:
-                print("\n" + red(f"✗ {e}") + "\n")
-                return
-            if rebooted:
-                return
+        if not _after_flash_menu(fastboot_path):
+            return
 
 
 def adb_sideload():

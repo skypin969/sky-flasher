@@ -324,3 +324,49 @@ def run_fastboot_reboot(fastboot_path):
 
     print("\n" + green("Device rebooted") + "\n")
     return True
+
+
+def run_fastboot_set_active(fastboot_path, slot):
+    """Runs 'fastboot set_active <slot>' and shows its real output. Returns True when fastboot succeeded."""
+    result = subprocess.run([fastboot_path, "set_active", slot])
+    if result.returncode != 0:
+        print("\n" + red(f"✗ Set active slot failed (exit code {result.returncode})") + "\n")
+        return False
+
+    print("\n" + green(f"Active slot set to {slot}") + "\n")
+    return True
+
+
+def run_fastboot_check_slot(fastboot_path):
+    """Runs 'fastboot getvar current-slot' and shows its real output. Nothing on the device is changed.
+    Returns True when fastboot succeeded."""
+    print()
+    result = subprocess.run([fastboot_path, "getvar", "current-slot"])
+    if result.returncode != 0:
+        print("\n" + red(f"✗ Check slot failed (exit code {result.returncode})") + "\n")
+        return False
+
+    print()
+    return True
+
+
+def run_fastboot_reboot_bootloader(fastboot_path):
+    """Runs 'fastboot reboot bootloader' and shows its real output. Returns True once the device is listed in fastboot again.
+
+    The device leaves fastboot and comes back in it, so this waits for it to leave first, then for it to be listed again.
+    """
+    print("\nRebooting to bootloader...\n")
+    result = subprocess.run([fastboot_path, "reboot", "bootloader"])
+    if result.returncode != 0:
+        print("\n" + red(f"✗ Reboot to bootloader failed (exit code {result.returncode})") + "\n")
+        return False
+
+    deadline = time.monotonic() + REBOOT_TIMEOUT
+    while _fastboot_device_listed(fastboot_path):
+        if time.monotonic() > deadline:
+            print("\n" + red("✗ Device still in fastboot mode") + "\n")
+            return False
+        time.sleep(0.5)
+
+    wait_for_device(fastboot_path)
+    return True

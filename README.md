@@ -30,7 +30,8 @@ The menu and the steps are the same in both. What differs is the tools they use 
 - Sideload a `.zip` file in recovery with ADB, with live progress.
 - Send any file in the phone's `Download` folder to the connected device's `Download` folder with ADB, while Android is running.
 - Check the ROM's CRC list against the device's own split before flashing, when the device reports that it checks CRC.
-- Reboot the device from the menu after a flash.
+- Reboot the device from the menu after a flash, or reboot it to the bootloader.
+- Switch the active A/B slot to `a` or `b`, and check the current slot.
 - Find files in the phone's shared storage, or in the folder you chose on Windows, automatically.
 
 ## Requirements
@@ -183,10 +184,16 @@ Flashes one `.img` file to one partition.
 3. Put the device in fastboot mode. sky-flasher waits until it finds the device.
 4. The file is flashed with `fastboot flash`.
 
-After each flash, whether it succeeded or failed, sky-flasher shows this menu:
+The partition menu also has slot options. They do not ask for a file:
+
+- `5 Switch to slot a` and `6 Switch to slot b` run `fastboot set_active a` or `fastboot set_active b`. Put the device in fastboot mode first. Then the post-flash menu is shown.
+- `7 Check current slot` runs `fastboot getvar current-slot` and shows fastboot's output. Nothing on the device changes. The partition menu is shown again.
+
+After each flash, whether it succeeded or failed, and after a slot change, sky-flasher shows this menu:
 
 - `1 Flash another file` returns to the partition menu.
 - `2 Reboot device` runs `fastboot reboot`.
+- `3 Reboot to bootloader` runs `fastboot reboot bootloader`. When the device is listed in fastboot again, sky-flasher returns to the main menu. If the device does not leave fastboot in time, it shows `Device still in fastboot mode` and returns to this menu.
 - `0 Back` returns to the main menu.
 
 Reboot behaviour:
@@ -272,6 +279,10 @@ The folder path under each item is shown in dim yellow, so you can see where the
 | `Push failed (exit code N)` | adb push stopped with exit code N. |
 | `Device rebooted` | The device has left fastboot mode. |
 | `Device still in fastboot mode` | The reboot did not work, and the device is still listed in fastboot. |
+| `Active slot set to a` or `Active slot set to b` | `fastboot set_active` finished without errors. |
+| `Set active slot failed (exit code N)` | `fastboot set_active` stopped with exit code N. |
+| `Check slot failed (exit code N)` | `fastboot getvar current-slot` stopped with exit code N. |
+| `Reboot to bootloader failed (exit code N)` | `fastboot reboot bootloader` stopped with exit code N. |
 
 Output from fastboot, `adb push`, and `flash_all.sh` is shown as it is. ADB SIDELOAD shows the `Line ▸` lines described above, and messages from adb such as errors, in red. Errors from sky-flasher itself are shown in red, and successful steps in green.
 
