@@ -94,33 +94,79 @@ pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.
 
 ## Installation on Windows
 
-Run these steps in Command Prompt or PowerShell.
+Follow these steps in order. Each step ends with a check, so you know it worked before you continue:
 
-### Install the tools
+1. Install Python.
+2. Install Android SDK Platform-Tools and add it to the PATH.
+3. Install sky-flasher.
+4. Run sky-flasher for the first time.
 
-1. Install Python 3.9 or newer from [python.org](https://www.python.org/downloads/). On the first screen of the installer, tick **Add python.exe to PATH**.
-2. Download [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and unzip it. Add its folder to the PATH: open **Edit the system environment variables**, choose **Environment Variables**, select **Path** under user variables, choose **Edit**, then **New**, and type the folder path.
-3. If Windows does not show the device in fastboot or ADB mode, install the USB driver for the device.
-4. Open a new Command Prompt or PowerShell window, so it picks up the new PATH, and check the tools:
+Run the commands in Command Prompt. To open it, press the Windows key, type `cmd`, and press Enter.
+
+On Windows, use `py` instead of `python` in every command in this guide. `py` is the Python launcher, which comes with Python from python.org.
+
+### 1. Install Python
+
+1. Download Python 3.9 or newer from [python.org](https://www.python.org/downloads/). Use the installer under "Or get the standalone installer for", not the Python install manager.
+2. On the first screen of the installer, tick **Add python.exe to PATH**.
+3. Click **Install Now**, then click **Close** when it finishes.
+4. Open a new Command Prompt window and run:
+
+   ```
+   py --version
+   ```
+
+   It should show `Python 3.9` or a newer version. If it shows `Python was not found`, see Troubleshooting below.
+
+### 2. Install Android SDK Platform-Tools
+
+1. Download [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and unzip it into `C:\`. The result must be the folder `C:\platform-tools`, and it must contain `fastboot.exe` and `adb.exe`.
+2. Add `C:\platform-tools` to the PATH:
+   1. Press the Windows key, type `environment variables`, and choose **Edit the system environment variables**.
+   2. Click **Environment Variables**.
+   3. Under **User variables**, select **Path**, then click **Edit**.
+   4. Click **New**, type `C:\platform-tools`, and press Enter. If the list already has an older platform-tools entry, such as one in `Downloads`, select it, click **Edit**, and change it to `C:\platform-tools`.
+   5. Click **OK** in each open window.
+3. If Windows does not show the phone in fastboot or ADB mode, install the USB driver for the phone.
+4. Close every Command Prompt window, open a new one, and check both tools:
 
    ```
    fastboot --version
+   ```
+
+   ```
    adb version
    ```
 
-### Install sky-flasher
+### 3. Install sky-flasher
+
+1. Download the sky-flasher ZIP file. Open [the sky-flasher repository](https://github.com/skypin969/sky-flasher), click the green **Code** button, then click **Download ZIP**. The file is saved as `sky-flasher-main.zip`, usually in `Downloads`.
+2. Install it. Replace `<you>` with your Windows user name, which is the folder name under `C:\Users`:
+
+   ```
+   py -m pip install C:\Users\<you>\Downloads\sky-flasher-main.zip
+   ```
+
+3. Wait for a line that starts with `Successfully installed sky-flasher-`. A yellow warning that says `sky-flasher.exe is installed in ... which is not on PATH` can be ignored. Start sky-flasher with the command in step 4.
+
+If you prefer not to download the ZIP yourself, this command installs the same version directly from GitHub:
 
 ```
-python -m pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip
+py -m pip install -U https://github.com/skypin969/sky-flasher/archive/refs/heads/main.zip
 ```
 
-If `sky-flasher` is not found afterwards, run it as a module instead: `python -m sky_flasher.cli`.
+### 4. First run on Windows
 
-### First run on Windows
+1. Start sky-flasher:
 
-- sky-flasher does not install anything on Windows. `fastboot.exe` and `adb.exe` must already be on the PATH. If one is missing, sky-flasher says so and stops.
-- The first time, sky-flasher asks for the folder that holds your ROMs and files. `1` is your Downloads folder. `2` lets you type another folder.
-- Your choice is saved in `%USERPROFILE%\.sky-flasher\windows_root.txt`. To choose again, delete that file.
+   ```
+   py -m sky_flasher.cli
+   ```
+
+2. The first time, sky-flasher asks for the folder that holds your ROMs and files. Type `1` and press Enter for your Downloads folder, or type `2` and then the folder path.
+3. If the main menu appears, the setup is complete.
+
+sky-flasher checks that `fastboot.exe` and `adb.exe` are on the PATH. If one is missing, it says so and stops. Your folder choice is saved in `%USERPROFILE%\.sky-flasher\windows_root.txt`. To choose again, delete that file.
 
 ## Quick start
 
@@ -138,10 +184,10 @@ If `sky-flasher` is not found afterwards, run it as a module instead: `python -m
 ### Windows
 
 1. Put your ROM folders and files in the folder you chose on first run, for example in `Downloads`.
-2. Open Command Prompt or PowerShell and run:
+2. Open Command Prompt and run:
 
    ```
-   sky-flasher
+   py -m sky_flasher.cli
    ```
 
 3. Type the number of an option and press Enter.
@@ -338,7 +384,7 @@ Read the messages above the error message. They come from adb, and the `Line ▸
 
 ### `fastboot.exe not found` or `adb.exe not found` (Windows)
 
-Install Android SDK Platform-Tools, add its folder to the PATH, then open a new Command Prompt or PowerShell window and run `sky-flasher` again. A window that was already open does not see the new PATH.
+Follow step 2 in Installation on Windows, then open a new Command Prompt window and run `py -m sky_flasher.cli` again. A window that was already open does not see the new PATH.
 
 ### `'<folder>' is not a folder` (Windows)
 
@@ -347,6 +393,18 @@ The folder path you typed does not exist. Type the full path, for example `C:\Us
 ### `device not connected...` keeps showing (Windows)
 
 Check the USB cable and the connection. If Windows does not show the device, install its USB driver. For SHARE FILES, check that the device is running Android with USB debugging on, and accept the **Allow USB debugging?** prompt on the device.
+
+### `Python was not found` or the Microsoft Store opens (Windows)
+
+Run `py --version` instead of `python --version`. If `py` is also not found, install Python again from python.org and tick **Add python.exe to PATH** on the first screen.
+
+### `You must give at least one requirement to install` (Windows)
+
+The command was cut off, so pip did not get the ZIP file path or the GitHub link. Copy the full command from step 3 of Installation on Windows.
+
+### `sky-flasher` is not recognized (Windows)
+
+Run `py -m sky_flasher.cli` instead. The `sky-flasher` command works only when Python's Scripts folder is on the PATH.
 
 ## Notes and safety
 
